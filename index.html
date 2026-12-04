@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 
     <meta name="theme-color" content="#0b0f0d">
     <meta name="description" content="ShitSub - English SRT to Natural Kerala Malayalam">
@@ -22,7 +22,8 @@
 
     <title>ShitSub - SRT Translator</title>
     <link rel="stylesheet" href="./css/style.css?v=18">
-    <link rel="stylesheet" href="./css/presets.css?v=4">
+    <link rel="stylesheet" href="./css/presets.css?v=5">
+    <link rel="stylesheet" href="./css/subsource.css?v=8">
 </head>
 <body>
 
@@ -142,33 +143,72 @@
         </div>
     </header>
 
-    <!-- GEMINI API KEY -->
-    <section class="card api-card">
-        <div class="section-title">Gemini API Key</div>
-
-        <label for="apiKey">API Key</label>
-        <input
-            id="apiKey"
-            type="password"
-            placeholder="Enter your Gemini API key"
-            autocomplete="off"
-            spellcheck="false"
-        >
-
-        <div class="api-actions">
-            <button id="saveApiKeyBtn" type="button" class="secondary-btn">
-                Save API Key
-            </button>
-            <button id="editApiKeyBtn" type="button" class="secondary-btn" style="display:none;">
-                Edit API Key
-            </button>
+    <!-- GEMINI API KEY (Compact Professional Drawer) -->
+    <section id="geminiApiCard" class="card api-card api-card-compact">
+        <div class="api-bar-top">
+            <div class="api-bar-left">
+                <span id="geminiKeyDot" class="api-status-dot" aria-hidden="true"></span>
+                <div class="api-bar-copy">
+                    <div class="api-bar-title">Gemini API Key</div>
+                    <div id="apiKeyStatus" class="api-bar-sub">Not configured</div>
+                </div>
+            </div>
+            <div class="api-bar-right">
+                <button id="editApiKeyBtn" type="button" class="subsource-mini-btn" style="display:none;">
+                    Change Key
+                </button>
+            </div>
         </div>
 
-        <div id="apiKeyStatus" class="prompt-info"></div>
+        <div id="geminiKeyEditor" class="api-bar-editor">
+            <div class="api-input-row">
+                <input
+                    id="apiKey"
+                    type="password"
+                    placeholder="Paste your Gemini API key (AIza...)"
+                    autocomplete="off"
+                    spellcheck="false"
+                >
+                <button id="saveApiKeyBtn" type="button" class="subsource-mini-btn primary-pill api-save-pill">
+                    Save
+                </button>
+            </div>
+        </div>
     </section>
 
-    <!-- SRT FILE -->
-    <section class="card">
+    <!-- SUBTITLE SOURCE MODE -->
+    <section class="card source-mode-card">
+        <div class="section-title">Subtitle Source</div>
+
+        <div class="source-mode-group" role="tablist" aria-label="Subtitle source">
+            <button
+                type="button"
+                id="modeSearchBtn"
+                class="source-mode-btn active"
+                role="tab"
+                aria-selected="true"
+                aria-controls="subsourceCard"
+            >
+                <span class="preset-name">Search Subtitles</span>
+                <span class="preset-sub">Find English subtitles on SubSource</span>
+            </button>
+
+            <button
+                type="button"
+                id="modeManualBtn"
+                class="source-mode-btn"
+                role="tab"
+                aria-selected="false"
+                aria-controls="manualUploadCard"
+            >
+                <span class="preset-name">Manual SRT Upload</span>
+                <span class="preset-sub">Select an .srt file from device</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- MANUAL SRT FILE -->
+    <section id="manualUploadCard" class="card" role="tabpanel" hidden>
         <div class="section-title">Subtitle File</div>
 
         <label for="srtFile">Select English SRT</label>
@@ -180,6 +220,160 @@
         >
 
         <div id="fileName" class="prompt-info">No file selected.</div>
+    </section>
+
+    <!-- SEARCH SUBTITLES (SUBSOURCE) -->
+    <section id="subsourceCard" class="card" role="tabpanel">
+        <div class="subsource-card-head">
+            <div class="section-title">Search Subtitles</div>
+            <div class="subsource-head-actions">
+                <button
+                    id="subsourceClearResultsBtn"
+                    type="button"
+                    class="subsource-mini-btn"
+                    hidden
+                >
+                    Clear Results
+                </button>
+                <span class="subsource-badge">English • SubSource</span>
+            </div>
+        </div>
+
+        <!-- Professional Integrated Search Bar -->
+        <div class="subsource-search-section">
+            <label for="subsourceQuery">Movie or TV Series</label>
+            <div class="subsource-search-capsule">
+                <span class="subsource-search-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="7"/>
+                        <path d="M20 20l-3.5-3.5"/>
+                    </svg>
+                </span>
+                <input
+                    id="subsourceQuery"
+                    type="text"
+                    placeholder="Search movie or TV show..."
+                    autocomplete="off"
+                    spellcheck="false"
+                >
+                <button
+                    id="subsourceClearQueryBtn"
+                    type="button"
+                    class="subsource-clear-btn"
+                    aria-label="Clear search"
+                    hidden
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+                <button
+                    id="subsourceSearchBtn"
+                    type="button"
+                    class="subsource-search-submit"
+                >
+                    Search
+                </button>
+            </div>
+
+            <!-- Recent Searches Chip Row -->
+            <div id="subsourceRecentRow" class="subsource-recent-row" hidden>
+                <span class="subsource-recent-label">Recent:</span>
+                <div id="subsourceRecentChips" class="subsource-recent-chips"></div>
+            </div>
+        </div>
+
+        <!-- Status & Retry -->
+        <div id="subsourceStatus" class="subsource-status" hidden></div>
+        <div id="subsourceRetryRow" class="subsource-retry-row" hidden>
+            <button id="subsourceRetryBtn" type="button" class="subsource-mini-btn primary-pill">
+                Retry
+            </button>
+            <button id="subsourceSwitchManualBtn" type="button" class="subsource-mini-btn">
+                Use Manual Upload
+            </button>
+        </div>
+
+        <!-- Step 2: Movie / Series Poster Results -->
+        <div id="subsourceMovieResults" class="subsource-movie-grid" hidden></div>
+
+        <!-- Step 3 & 4: Selected Title, Episode Inputs (TV only) & English Subtitles -->
+        <div id="subsourceSelectionArea" hidden>
+            <div class="subsource-divider"></div>
+
+            <div class="subsource-selected-bar">
+                <div class="subsource-selected-info">
+                    <div id="subsourceSelectedTitle" class="subsource-selected-title"></div>
+                    <div id="subsourceSelectedMeta" class="subsource-selected-sub"></div>
+                </div>
+                <div class="subsource-selected-actions">
+                    <button id="subsourceJumpTranslateBtn" type="button" class="subsource-mini-btn">
+                        Jump to Translate
+                    </button>
+                    <button id="subsourceChangeTitleBtn" type="button" class="subsource-mini-btn">
+                        Change Title
+                    </button>
+                </div>
+            </div>
+
+            <!-- Shown ONLY when selected item is a TV Series -->
+            <div id="subsourceEpisodeArea" hidden>
+                <div class="subsource-episode-grid">
+                    <div>
+                        <label for="subsourceSeason">Season</label>
+                        <input
+                            id="subsourceSeason"
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputmode="numeric"
+                            placeholder="1"
+                        >
+                    </div>
+                    <div>
+                        <label for="subsourceEpisode">Episode</label>
+                        <input
+                            id="subsourceEpisode"
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputmode="numeric"
+                            placeholder="1"
+                        >
+                    </div>
+                    <button
+                        id="subsourceFindSubtitlesBtn"
+                        type="button"
+                        class="subsource-mini-btn primary-pill subsource-episode-btn"
+                    >
+                        Find Subtitles
+                    </button>
+                </div>
+            </div>
+
+            <!-- Multi-SRT Selection inside downloaded ZIP -->
+            <div id="subsourceSrtPicker" class="subsource-srt-picker" hidden>
+                <div class="subsource-srt-picker-title">
+                    Multiple .srt files found in ZIP — choose one to translate:
+                </div>
+                <div id="subsourceSrtChoiceList" class="subsource-srt-choice-list"></div>
+            </div>
+
+            <!-- Subtitle Releases List + Pagination -->
+            <div id="subsourceSubList" class="subsource-sub-list"></div>
+
+            <div id="subsourcePagination" class="subsource-pagination" hidden>
+                <button id="subsourcePrevPageBtn" type="button" class="subsource-mini-btn">
+                    Previous
+                </button>
+                <div id="subsourcePageInfo" class="subsource-page-info"></div>
+                <button id="subsourceNextPageBtn" type="button" class="subsource-mini-btn">
+                    Next
+                </button>
+            </div>
+        </div>
     </section>
 
     <!-- TRANSLATION STYLE -->
@@ -206,28 +400,35 @@
         <div id="presetHint" class="preset-hint"></div>
     </section>
 
-    <!-- CUSTOM PROMPT -->
-    <section class="card">
-        <div class="section-title">Custom Prompt</div>
-
-        <div class="prompt-info prompt-intro">
-            Optional. Your own instructions are added on top of the selected style.
+    <!-- CUSTOM PROMPT (Compact Single-Row Bar) -->
+    <section id="customPromptCard" class="card api-card api-card-compact">
+        <div class="api-bar-top">
+            <div class="api-bar-left">
+                <span id="customPromptDot" class="api-status-dot" aria-hidden="true"></span>
+                <div class="api-bar-copy">
+                    <div class="api-bar-title">Custom Prompt</div>
+                    <div id="customPromptStatus" class="api-bar-sub">Optional • Extra instructions</div>
+                </div>
+            </div>
+            <div class="api-bar-right">
+                <button id="editPromptBtn" type="button" class="subsource-mini-btn">
+                    Edit
+                </button>
+            </div>
         </div>
 
-        <button id="editPromptBtn" type="button" class="secondary-btn">
-            Edit Prompt
-        </button>
-
-        <div id="promptEditor" class="prompt-editor">
+        <div id="promptEditor" class="prompt-editor api-bar-editor" style="display:none;">
             <label for="customPrompt">Your Extra Instructions</label>
             <textarea
                 id="customPrompt"
                 placeholder="Optional: add your own instructions, for example character names and their Malayalam spelling..."
             ></textarea>
 
-            <button id="savePromptBtn" type="button" class="save-btn">
-                Save Prompt
-            </button>
+            <div class="api-actions">
+                <button id="savePromptBtn" type="button" class="subsource-mini-btn primary-pill">
+                    Save Prompt
+                </button>
+            </div>
 
             <div class="prompt-info">
                 Your saved prompt will be remembered on this device.
@@ -245,7 +446,10 @@
 
     <!-- TRANSLATION PROGRESS -->
     <section id="statusCard" class="card status-card">
-        <div class="section-title">Translation Progress</div>
+        <div class="status-card-head">
+            <div class="section-title">Translation Progress</div>
+            <span id="srtLineBadge" class="subsource-badge" hidden>0 lines</span>
+        </div>
 
         <div class="progress-header">
             <div id="statusText" class="status-text">
@@ -297,12 +501,14 @@
 </script>
 
 <!-- EXISTING APPLICATION SCRIPTS -->
-<script src="./js/config.js?v=24"></script>
+<script src="./js/config.js?v=7"></script>
 <script src="./js/srt-parser.js"></script>
-<script src="./js/gemini-api.js?v=50"></script>
+<script src="./js/gemini-api.js?v=33"></script>
 <script src="./js/translator.js"></script>
 <script src="./js/presets.js?v=2"></script>
-<script src="./js/app.js?v=15"></script>
+<script src="./js/zip-reader.js?v=1"></script>
+<script src="./js/subsource.js?v=6"></script>
+<script src="./js/app.js?v=25"></script>
 
 </body>
 </html>
