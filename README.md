@@ -4,9 +4,9 @@
 
 [![Live Demo](https://img.shields.io/badge/Live-Demo-8ff0b8?style=for-the-badge)](https://shitfadi.github.io/Shitsub-1.0/)
 ![Platforms](https://img.shields.io/badge/Web%20%7C%20iOS%20%7C%20Android-0b0f0d?style=for-the-badge)
-![Powered by Gemini](https://img.shields.io/badge/Powered%20by-Gemini-4285F4?style=for-the-badge)
+![Powered by Gemini](https://img.shields.io/badge/Powered%20by-Gemini%203.1%20Flash%20Lite-4285F4?style=for-the-badge)
 
-ShitSub translates English subtitle files (`.srt`) into everyday spoken Malayalam using Google's Gemini API. It is a static website with no backend, it keeps your timestamps and numbering exactly as they are, and it can be used as a website, as an iPhone or iPad Home Screen app, and as an Android app.
+ShitSub translates English subtitle files (`.srt`) into everyday spoken Malayalam using Google's Gemini 3.1 Flash Lite API. You can search and download English subtitles straight from **SubSource** inside the app or upload your own `.srt` file, keep your timestamps and numbering exactly as they are, and use it as a website, an iPhone or iPad Home Screen app, or an Android app.
 
 **Live site:** https://shitfadi.github.io/Shitsub-1.0/
 
@@ -32,10 +32,16 @@ ShitSub translates English subtitle files (`.srt`) into everyday spoken Malayala
 
 ## Features
 
+**Subtitle search & upload**
+- Built-in **SubSource** search (default mode) for movies and multi-season TV series, with automatic season and episode detection.
+- One-tap **Download & Translate** that fetches the subtitle `.zip`, extracts the `.srt` directly in your browser, and loads it for translation.
+- Recent search chips and a **Clear Results** button for quick switching between episodes.
+- **Manual SRT Upload** mode to pick or drop local `.srt` files from your device anytime.
+
 **Translation quality**
 - Natural street style Kerala Malayalam instead of textbook wording.
 - Malayalam script only. Names, places, brands and abbreviations are written in Malayalam letters too (for example FBI becomes എഫ്ബിഐ), and names are spelled consistently.
-- Three translation styles: **18+**, **Family Friendly** and **None**.
+- Three translation styles: **18+** (default), **Family Friendly** and **None**.
 - A Custom Prompt box for your own extra instructions, such as character names and their Malayalam spelling. It is added on top of the selected style.
 - Original timestamps, numbering, multi line subtitles and HTML tags such as `<i>` are preserved.
 
@@ -46,7 +52,8 @@ ShitSub translates English subtitle files (`.srt`) into everyday spoken Malayala
 - Saved progress. Finished parts are kept on your device, so if the page closes you can upload the same file again and continue.
 
 **Usability**
-- Liquid glass interface with a video background, designed for phones.
+- Liquid glass interface with a video background and zoom lock, designed for phones.
+- Compact single-row Gemini API Key status bar once saved.
 - Works as an iPhone and iPad Home Screen app, with a share sheet for saving the result.
 - An Android app that saves the SRT straight to Downloads.
 - Hamburger menu with the Android APK download, an Add to Home Screen guide for iPhone and iPad, and a Reload App button.
@@ -57,9 +64,11 @@ ShitSub translates English subtitle files (`.srt`) into everyday spoken Malayala
 ## Quick start
 
 1. Open the [live site](https://shitfadi.github.io/Shitsub-1.0/).
-2. Create a free API key in [Google AI Studio](https://aistudio.google.com/), paste it into the **Gemini API Key** box and tap **Save API Key**. It is stored only on your device.
-3. Choose your English `.srt` file.
-4. Pick a **Translation Style**, and add extra instructions in **Custom Prompt** if you want.
+2. Create a free API key in [Google AI Studio](https://aistudio.google.com/), paste it into the **Gemini API Key** box and tap **Save**. It is stored only on your device.
+3. Find your English subtitle:
+   - **Search Subtitles:** Type a movie or TV series name, tap **Search**, pick the title (and season/episode for TV shows), and tap **Download & Translate**.
+   - **Manual SRT Upload:** Switch to **Manual SRT Upload** and choose your English `.srt` file.
+4. Pick a **Translation Style** (**18+** is selected by default), and add extra instructions in **Custom Prompt** if you want.
 5. Tap **Translate SRT** and wait for the progress bar to finish.
 6. Tap **Download Malayalam SRT**. The new file is named `<original name>_Malayalam.srt`.
 7. Tap **Translate Another File** to start again.
@@ -90,7 +99,7 @@ The style prompts are stored in `js/presets.js`. They are not shown on the page,
 
 | Style | What it does |
 |---|---|
-| **18+** | Raw street Malayalam. Keeps strong language and uses a vocabulary list of vulgar words and insults, matched to the intensity of the original dialogue. |
+| **18+** | Default style. Raw street Malayalam. Keeps strong language and uses a vocabulary list of vulgar words and insults, matched to the intensity of the original dialogue. |
 | **Family Friendly** | Street style Malayalam without bad words or vulgar language. Insults are turned into mild, everyday expressions. |
 | **None** | Only the shared base rules, with no style specific word list. Strong words follow the original dialogue. |
 
@@ -100,20 +109,21 @@ The style prompts are stored in `js/presets.js`. They are not shown on the page,
 
 ## How it works
 
-1. **Parse** the SRT into subtitle blocks (number, timestamp, text).
-2. **Split** the file into chunks (200 subtitles by default).
-3. **Translate** each chunk with Gemini. Every subtitle gets an ID, and Gemini echoes the first words of each English line so that shifted or merged lines can be detected.
-4. **Clean up locally** by removing English that was copied next to the Malayalam.
-5. **Fix leftover English words** with one small request that returns only those words in Malayalam letters. The spellings are remembered for the whole file.
-6. **Validate** every line:
+1. **Fetch or load** the English `.srt` file—either by searching SubSource via a lightweight Cloudflare Worker proxy and unzipping the `.srt` in the browser (`js/zip-reader.js`), or by reading a local file.
+2. **Parse** the SRT into subtitle blocks (number, timestamp, text).
+3. **Split** the file into chunks (200 subtitles by default).
+4. **Translate** each chunk with **Gemini 3.1 Flash Lite**. Every subtitle gets an ID, and Gemini echoes the first words of each English line so that shifted or merged lines can be detected.
+5. **Clean up locally** by removing English that was copied next to the Malayalam.
+6. **Fix leftover English words** with one small request that returns only those words in Malayalam letters. The spellings are remembered for the whole file.
+7. **Validate** every line:
    - missing or shifted lines
    - letters from the wrong script
    - English letters left in the translation
    - broken HTML tags, numbers or URLs
    - suspicious duplicate translations
    - stray digits inside a word
-7. **Recover** problem lines with a targeted batch request, then a last attempt that translates the English line on its own. A line that cannot be fixed is kept, with a warning in the browser console, so one stubborn line never stops the whole file.
-8. **Rebuild** the SRT with the original numbers and timestamps, and save it with a UTF-8 BOM so Malayalam displays correctly in players.
+8. **Recover** problem lines with a targeted batch request, then a last attempt that translates the English line on its own. A line that cannot be fixed is kept, with a warning in the browser console, so one stubborn line never stops the whole file.
+9. **Rebuild** the SRT with the original numbers and timestamps, and save it with a UTF-8 BOM so Malayalam displays correctly in players.
 
 Several chunks run in parallel. Finished chunks are saved on the device, and a saved copy is ignored if the file, style or prompt changes, or if it is older than 24 hours.
 
@@ -125,7 +135,7 @@ Settings live in `js/config.js`.
 
 | Setting | Default | Description |
 |---|---|---|
-| `MODEL` and `API_URL` | `gemini-3.5-flash-lite` | The Gemini model and its endpoint. |
+| `MODEL` and `API_URL` | `gemini-3.1-flash-lite` | The Gemini model and its endpoint. |
 | `TARGET_LANGUAGE` | `"malayalam"` | Which entry of the `LANGUAGES` table to translate into. |
 | `CHUNK_SIZE` | `200` | Subtitles per request. |
 | `MAX_PARALLEL` | `3` | Chunks translated at the same time. |
@@ -135,13 +145,13 @@ Settings live in `js/config.js`.
 | `MAX_RETRY_DELAY` | `120000` | The longest single wait in milliseconds. |
 | `REQUEST_TIMEOUT` | `120000` (optional) | How long one request may take before it is cancelled and retried. |
 
-**Rate limits:** the free tier has per minute and per day limits that depend on the model. Check the limits for your model in Google AI Studio. If you see too many requests errors, lower `MAX_PARALLEL`. Remember that some chunks also use extra requests for the fixes described above.
+**Rate limits:** the free tier has per minute and per day limits that depend on the model. Check the limits for your model in Google AI Studio. If you see too many requests errors, lower `MAX_PARALLEL` or wait 30–60 seconds between back-to-back translations. Remember that some chunks also use extra requests for the fixes described above.
 
 ---
 
 ## Project structure
 
-```
+```text
 .
 ├── index.html            Page markup
 ├── manifest.json         Web app manifest
@@ -151,14 +161,17 @@ Settings live in `js/config.js`.
 │   └── ShitSub.apk       Android app (shown in the menu)
 ├── css/
 │   ├── style.css         Main glass interface styles
-│   └── presets.css       Style presets, menu card and extra button styles
+│   ├── presets.css       Style presets, menu card and extra button styles
+│   └── subsource.css     SubSource search, season picker and compact status styles
 └── js/
-    ├── config.js         Settings and the LANGUAGES table
+    ├── config.js         Settings (Gemini 3.1 Flash Lite) and the LANGUAGES table
     ├── presets.js        18+, Family Friendly and None prompts
     ├── srt-parser.js     SRT parsing and rebuilding
     ├── gemini-api.js     Requests, validation, recovery, retries, saved progress
     ├── translator.js     Chunking and the translation flow
-    └── app.js            Page logic and user interface
+    ├── subsource.js      SubSource API client and season/episode browser
+    ├── zip-reader.js     In-browser ZIP reader to extract .srt files
+    └── app.js            Page logic, search history and user interface
 ```
 
 The Android app is a small WebView wrapper (`MainActivity.java`). It loads the hosted site and adds a bridge that saves the finished SRT to the Downloads folder.
@@ -203,9 +216,10 @@ Then set `TARGET_LANGUAGE` to the new key. If the language has no entry in `js/p
 
 ## Privacy and security
 
-- There is no ShitSub server. Your browser sends subtitle text directly to Google's Gemini API. Please read Google's terms for how the API handles that data.
-- Your API key is saved in your browser's local storage on your device and is not sent anywhere except to Google with each request.
-- Saved progress, your style choice and your Custom Prompt are also stored locally on your device.
+- Subtitle translation runs directly from your browser to Google's Gemini API—no subtitle text is stored on a ShitSub server. Please read Google's terms for how the API handles that data.
+- Your Gemini API key is saved in your browser's local storage on your device and is not sent anywhere except to Google with each request.
+- SubSource search and subtitle download requests are routed through a Cloudflare Worker proxy (`shitsub-subsource-proxy`), where the SubSource API key is kept as an encrypted server-side secret and never exposed in client code.
+- Saved progress, recent searches, your style choice and your Custom Prompt are stored locally on your device.
 - Anyone who can use your browser profile or phone can read the saved key. Use your own key, and do not publish a build that has a key inside it.
 
 ---
@@ -215,7 +229,8 @@ Then set `TARGET_LANGUAGE` to the new key. If the language has no entry in `js/p
 | Problem | What to try |
 |---|---|
 | The progress bar stays still for a while | The bar moves when a group of chunks finishes. Requests that hang are cancelled after the timeout and retried, and rate limit waits end on their own. Wait a couple of minutes before restarting. |
-| It stopped partway | Open the menu and tap **Reload App**, then upload the same file again with the same style and prompt. Finished parts are reused. |
+| A second translation right after the first feels slower | Gemini rate limits are rolling per-minute quotas. Wait 30–60 seconds between back-to-back runs so retries are not triggered. |
+| It stopped partway | Open the menu and tap **Reload App**, then upload or download the same file again with the same style and prompt. Finished parts are reused. |
 | Too many requests errors | Lower `MAX_PARALLEL` in `js/config.js`, or check your model's limits in Google AI Studio. |
 | An English word or name was translated into a Malayalam word you do not want | Add the word and the spelling you want to **Custom Prompt**, for example `operation = ഓപ്പറേഷൻ`. |
 | The saved key is missing on iPhone | The Home Screen app keeps separate storage from Safari. Enter the key once in the app. |
@@ -232,6 +247,6 @@ Then set `TARGET_LANGUAGE` to the new key. If the language has no entry in `js/p
 
 ## Credits and disclaimer
 
-Created by Fadi ([@shitfadi](https://github.com/shitfadi)). Translations are generated with Google's Gemini API. ShitSub is an independent project and is not affiliated with Google.
+Created by Fadi ([@shitfadi](https://github.com/shitfadi)). Translations are generated with Google's Gemini 3.1 Flash Lite API, and subtitle search is powered by SubSource. ShitSub is an independent project and is not affiliated with Google or SubSource.
 
 AI translations can contain mistakes, so review the result before you use it. Only translate subtitle files that you have the right to use.
