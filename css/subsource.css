@@ -22,18 +22,6 @@ textarea {
     display: none !important;
 }
 
-#subsourceCard {
-    background-color: #0b110e;
-    background-image:
-        linear-gradient(
-            145deg,
-            rgba(18, 26, 22, 0.94),
-            rgba(10, 15, 12, 0.96)
-        );
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-}
-
 /* Source Mode Switcher */
 .source-mode-group {
     display: grid;
@@ -476,7 +464,6 @@ textarea {
     border-radius: 16px;
     text-align: left;
     color: var(--text);
-    background-color: #121a16;
     background-image:
         linear-gradient(
             145deg,
@@ -669,7 +656,6 @@ textarea {
     gap: 14px;
     padding: 13px 14px;
     border-radius: 15px;
-    background-color: #121a16;
     background-image:
         linear-gradient(
             135deg,
