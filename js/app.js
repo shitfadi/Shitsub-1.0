@@ -38,6 +38,8 @@
 // DOM ELEMENTS
 // =========================================================
 
+const geminiApiCard = document.getElementById("geminiApiCard");
+const geminiKeyDot = document.getElementById("geminiKeyDot");
 const apiKeyInput = document.getElementById("apiKey");
 const saveApiKeyBtn = document.getElementById("saveApiKeyBtn");
 const editApiKeyBtn = document.getElementById("editApiKeyBtn");
@@ -45,6 +47,47 @@ const apiKeyStatus = document.getElementById("apiKeyStatus");
 
 const srtFile = document.getElementById("srtFile");
 const fileName = document.getElementById("fileName");
+
+// Source mode & SubSource elements
+const modeManualBtn = document.getElementById("modeManualBtn");
+const modeSearchBtn = document.getElementById("modeSearchBtn");
+const manualUploadCard = document.getElementById("manualUploadCard");
+const subsourceCard = document.getElementById("subsourceCard");
+
+const subsourceQueryInput = document.getElementById("subsourceQuery");
+const subsourceClearQueryBtn = document.getElementById("subsourceClearQueryBtn");
+const subsourceClearResultsBtn = document.getElementById("subsourceClearResultsBtn");
+const subsourceRecentRow = document.getElementById("subsourceRecentRow");
+const subsourceRecentChips = document.getElementById("subsourceRecentChips");
+const subsourceSearchBtn = document.getElementById("subsourceSearchBtn");
+const subsourceStatus = document.getElementById("subsourceStatus");
+const subsourceRetryRow = document.getElementById("subsourceRetryRow");
+const subsourceRetryBtn = document.getElementById("subsourceRetryBtn");
+const subsourceSwitchManualBtn = document.getElementById("subsourceSwitchManualBtn");
+
+const subsourceMovieResults = document.getElementById("subsourceMovieResults");
+const subsourceSelectionArea = document.getElementById("subsourceSelectionArea");
+const subsourceSelectedTitle = document.getElementById("subsourceSelectedTitle");
+const subsourceSelectedMeta = document.getElementById("subsourceSelectedMeta");
+const subsourceJumpTranslateBtn = document.getElementById("subsourceJumpTranslateBtn");
+const subsourceChangeTitleBtn = document.getElementById("subsourceChangeTitleBtn");
+const customPromptCard = document.getElementById("customPromptCard");
+const customPromptDot = document.getElementById("customPromptDot");
+const customPromptStatus = document.getElementById("customPromptStatus");
+const srtLineBadge = document.getElementById("srtLineBadge");
+
+const subsourceEpisodeArea = document.getElementById("subsourceEpisodeArea");
+const subsourceSeasonInput = document.getElementById("subsourceSeason");
+const subsourceEpisodeInput = document.getElementById("subsourceEpisode");
+const subsourceFindSubtitlesBtn = document.getElementById("subsourceFindSubtitlesBtn");
+
+const subsourceSrtPicker = document.getElementById("subsourceSrtPicker");
+const subsourceSrtChoiceList = document.getElementById("subsourceSrtChoiceList");
+const subsourceSubList = document.getElementById("subsourceSubList");
+const subsourcePagination = document.getElementById("subsourcePagination");
+const subsourcePrevPageBtn = document.getElementById("subsourcePrevPageBtn");
+const subsourceNextPageBtn = document.getElementById("subsourceNextPageBtn");
+const subsourcePageInfo = document.getElementById("subsourcePageInfo");
 
 const editPromptBtn = document.getElementById("editPromptBtn");
 const savePromptBtn = document.getElementById("savePromptBtn");
@@ -82,8 +125,23 @@ const reloadBtn = document.getElementById("reloadBtn");
 let outputText = "";
 let outputName = "";
 
+// Holds the active SRT File object (from manual file input OR SubSource ZIP extraction)
+let activeSrtFile = null;
+
 // Selected translation style (for example 18+ or Family Friendly)
 let selectedPreset = DEFAULT_PRESET;
+
+// SubSource UI state
+const subsourceState = {
+    mode: "search",
+    movies: [],
+    selectedMovie: null,
+    subtitles: [],
+    currentPage: 1,
+    lastRetryAction: null,
+    extractedEntries: [],
+    busy: false
+};
 
 // =========================================================
 // INITIALIZATION
@@ -92,6 +150,8 @@ let selectedPreset = DEFAULT_PRESET;
 function init() {
     loadSavedSettings();
     setupEventListeners();
+    initSubSourceUI();
+    switchSourceMode("search");
 
     if (apiKeyInput && !apiKeyInput.disabled) {
         apiKeyInput.focus();
@@ -147,6 +207,7 @@ function loadSavedSettings() {
     // so an old saved full prompt can never fight with the selected style.
     customPrompt.value =
         localStorage.getItem(getCustomPromptKey()) || "";
+    syncCustomPromptStatus();
 
     setupStylePresets();
 }
@@ -154,6 +215,12 @@ function loadSavedSettings() {
 // =========================================================
 // API KEY
 // =========================================================
+
+function maskGeminiKey(key) {
+    const clean = String(key || "").trim();
+    if (clean.length <= 6) return "Saved on this device";
+    return `Connected • ••••${clean.slice(-4)}`;
+}
 
 function loadSavedApiKey() {
     const savedApiKey = localStorage.getItem(
@@ -164,14 +231,18 @@ function loadSavedApiKey() {
         apiKeyInput.value = savedApiKey;
         apiKeyInput.disabled = true;
         saveApiKeyBtn.style.display = "none";
-        editApiKeyBtn.style.display = "block";
-        apiKeyStatus.textContent = "API key saved on this device.";
+        editApiKeyBtn.style.display = "inline-flex";
+        apiKeyStatus.textContent = maskGeminiKey(savedApiKey);
+        if (geminiApiCard) geminiApiCard.classList.add("is-saved");
+        if (geminiKeyDot) geminiKeyDot.classList.add("saved");
     }
     else {
         apiKeyInput.disabled = false;
-        saveApiKeyBtn.style.display = "block";
+        saveApiKeyBtn.style.display = "inline-flex";
         editApiKeyBtn.style.display = "none";
-        apiKeyStatus.textContent = "";
+        apiKeyStatus.textContent = "Enter your Gemini API key to translate";
+        if (geminiApiCard) geminiApiCard.classList.remove("is-saved");
+        if (geminiKeyDot) geminiKeyDot.classList.remove("saved");
     }
 }
 
@@ -213,7 +284,7 @@ function handleSaveApiKey() {
     const apiKey = apiKeyInput.value.trim();
 
     if (!apiKey) {
-        apiKeyStatus.textContent = "Please enter your Gemini API key.";
+        apiKeyStatus.textContent = "Please enter your Gemini API key";
         apiKeyInput.focus();
         return;
     }
@@ -225,8 +296,10 @@ function handleSaveApiKey() {
 
     apiKeyInput.disabled = true;
     saveApiKeyBtn.style.display = "none";
-    editApiKeyBtn.style.display = "block";
-    apiKeyStatus.textContent = "API key saved on this device.";
+    editApiKeyBtn.style.display = "inline-flex";
+    apiKeyStatus.textContent = maskGeminiKey(apiKey);
+    if (geminiApiCard) geminiApiCard.classList.add("is-saved");
+    if (geminiKeyDot) geminiKeyDot.classList.add("saved");
 }
 
 // =========================================================
@@ -235,10 +308,13 @@ function handleSaveApiKey() {
 
 function handleEditApiKey() {
     apiKeyInput.disabled = false;
-    apiKeyInput.focus();
-    saveApiKeyBtn.style.display = "block";
+    saveApiKeyBtn.style.display = "inline-flex";
     editApiKeyBtn.style.display = "none";
-    apiKeyStatus.textContent = "Edit your API key and save it again.";
+    apiKeyStatus.textContent = "Update your Gemini API key below";
+    if (geminiApiCard) geminiApiCard.classList.remove("is-saved");
+    if (geminiKeyDot) geminiKeyDot.classList.remove("saved");
+    apiKeyInput.focus();
+    apiKeyInput.select();
 }
 
 // =========================================================
@@ -256,9 +332,19 @@ function setupEventListeners() {
     newFileBtn.addEventListener("click", handleNewFile);
     document.addEventListener("keydown", handleKeyboardNavigation);
 
+    // Source Mode switching
+    if (modeManualBtn) {
+        modeManualBtn.addEventListener("click", () => switchSourceMode("manual"));
+    }
+    if (modeSearchBtn) {
+        modeSearchBtn.addEventListener("click", () => switchSourceMode("search"));
+    }
+
     // iOS can blank the saved key field when the app is restored or
     // comes back from the share sheet. Put it back.
-    window.addEventListener("pageshow", syncSavedApiKey);
+    window.addEventListener("pageshow", () => {
+        syncSavedApiKey();
+    });
 
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
@@ -290,6 +376,731 @@ function setupEventListeners() {
             closeMenu();
         }
     });
+}
+
+// =========================================================
+// SOURCE MODE SWITCH (Manual SRT Upload vs Search Subtitles)
+// =========================================================
+
+function setTranslationLock(locked) {
+    const isLocked = Boolean(locked);
+    if (modeManualBtn) modeManualBtn.disabled = isLocked;
+    if (modeSearchBtn) modeSearchBtn.disabled = isLocked;
+    if (subsourceChangeTitleBtn) subsourceChangeTitleBtn.disabled = isLocked;
+    if (subsourceJumpTranslateBtn) subsourceJumpTranslateBtn.disabled = isLocked;
+    if (subsourceSearchBtn) subsourceSearchBtn.disabled = isLocked;
+    if (subsourceClearResultsBtn) subsourceClearResultsBtn.disabled = isLocked;
+}
+
+function updateLoadedSrtBadge(file) {
+    if (!srtLineBadge) return;
+    if (!file || typeof SRTParser === "undefined") {
+        srtLineBadge.hidden = true;
+        return;
+    }
+    file.text().then((txt) => {
+        const parsed = SRTParser.parse(txt);
+        if (parsed && parsed.length > 0) {
+            srtLineBadge.textContent = `${parsed.length} lines`;
+            srtLineBadge.hidden = false;
+        } else {
+            srtLineBadge.hidden = true;
+        }
+    }).catch(() => {
+        srtLineBadge.hidden = true;
+    });
+}
+
+function switchSourceMode(mode) {
+    if (Translator && Translator.isTranslating) {
+        return;
+    }
+    subsourceState.mode = mode === "search" ? "search" : "manual";
+    const isSearch = subsourceState.mode === "search";
+
+    if (modeManualBtn) {
+        modeManualBtn.classList.toggle("active", !isSearch);
+        modeManualBtn.setAttribute("aria-selected", !isSearch ? "true" : "false");
+    }
+    if (modeSearchBtn) {
+        modeSearchBtn.classList.toggle("active", isSearch);
+        modeSearchBtn.setAttribute("aria-selected", isSearch ? "true" : "false");
+    }
+    if (manualUploadCard) {
+        manualUploadCard.hidden = isSearch;
+    }
+    if (subsourceCard) {
+        subsourceCard.hidden = !isSearch;
+    }
+}
+
+// =========================================================
+// SUBSOURCE INTEGRATION
+// =========================================================
+
+const RECENT_SEARCHES_KEY = "shitsub_recent_searches_v1";
+const MAX_RECENT_SEARCHES = 6;
+
+function getRecentSearches() {
+    try {
+        const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string" && x.trim()) : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveRecentSearch(query) {
+    const clean = String(query || "").trim();
+    if (!clean) return;
+    const existing = getRecentSearches().filter(
+        (item) => item.toLowerCase() !== clean.toLowerCase()
+    );
+    const updated = [clean, ...existing].slice(0, MAX_RECENT_SEARCHES);
+    try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
+    } catch {
+        // Ignore storage errors
+    }
+    renderRecentSearches();
+}
+
+function removeRecentSearch(query) {
+    const updated = getRecentSearches().filter(
+        (item) => item.toLowerCase() !== String(query || "").toLowerCase()
+    );
+    try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
+    } catch {
+        // Ignore storage errors
+    }
+    renderRecentSearches();
+}
+
+function renderRecentSearches() {
+    if (!subsourceRecentRow || !subsourceRecentChips) return;
+    const items = getRecentSearches();
+    subsourceRecentChips.innerHTML = "";
+
+    if (!items.length) {
+        subsourceRecentRow.hidden = true;
+        return;
+    }
+
+    subsourceRecentRow.hidden = false;
+    items.forEach((term) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "subsource-recent-chip";
+        chip.title = `Search "${term}"`;
+
+        const label = document.createElement("span");
+        label.textContent = term;
+        chip.appendChild(label);
+
+        const removeBtn = document.createElement("span");
+        removeBtn.className = "subsource-recent-chip-remove";
+        removeBtn.setAttribute("role", "button");
+        removeBtn.setAttribute("aria-label", `Remove ${term}`);
+        removeBtn.textContent = "×";
+        removeBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            removeRecentSearch(term);
+        });
+        chip.appendChild(removeBtn);
+
+        chip.addEventListener("click", () => {
+            subsourceQueryInput.value = term;
+            if (subsourceClearQueryBtn) {
+                subsourceClearQueryBtn.hidden = false;
+            }
+            handleSubsourceSearch();
+        });
+
+        subsourceRecentChips.appendChild(chip);
+    });
+}
+
+function updateClearResultsVisibility() {
+    if (!subsourceClearResultsBtn) return;
+    const hasContent =
+        !subsourceMovieResults.hidden ||
+        !subsourceSelectionArea.hidden ||
+        !subsourceStatus.hidden;
+    subsourceClearResultsBtn.hidden = !hasContent;
+}
+
+function clearSubsourceResults() {
+    subsourceState.movies = [];
+    subsourceState.selectedMovie = null;
+    subsourceState.subtitles = [];
+    subsourceState.currentPage = 1;
+    subsourceState.extractedEntries = [];
+    subsourceState.lastRetryAction = null;
+
+    subsourceMovieResults.innerHTML = "";
+    subsourceMovieResults.hidden = true;
+    subsourceSelectionArea.hidden = true;
+    subsourceSrtPicker.hidden = true;
+    subsourceSrtChoiceList.innerHTML = "";
+    subsourceSubList.innerHTML = "";
+    subsourcePagination.hidden = true;
+    clearSubsourceStatus();
+    updateClearResultsVisibility();
+}
+
+function initZoomLock() {
+    document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+    document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+    document.addEventListener("gestureend", (e) => e.preventDefault(), { passive: false });
+
+    let lastTouchEnd = 0;
+    document.addEventListener(
+        "touchend",
+        (e) => {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) {
+                e.preventDefault();
+            }
+            lastTouchEnd = now;
+        },
+        { passive: false }
+    );
+}
+
+function initSubSourceUI() {
+    initZoomLock();
+
+    if (typeof SubSource === "undefined") {
+        return;
+    }
+
+    renderRecentSearches();
+
+    if (subsourceClearResultsBtn) {
+        subsourceClearResultsBtn.addEventListener("click", () => {
+            clearSubsourceResults();
+            subsourceQueryInput.value = "";
+            if (subsourceClearQueryBtn) {
+                subsourceClearQueryBtn.hidden = true;
+            }
+            subsourceQueryInput.focus();
+        });
+    }
+
+    if (subsourceClearQueryBtn) {
+        subsourceClearQueryBtn.addEventListener("click", () => {
+            subsourceQueryInput.value = "";
+            subsourceClearQueryBtn.hidden = true;
+            subsourceQueryInput.focus();
+        });
+    }
+
+    subsourceQueryInput.addEventListener("input", () => {
+        if (subsourceClearQueryBtn) {
+            subsourceClearQueryBtn.hidden = subsourceQueryInput.value.length === 0;
+        }
+    });
+
+    subsourceSearchBtn.addEventListener("click", handleSubsourceSearch);
+    subsourceQueryInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            handleSubsourceSearch();
+        }
+    });
+
+    subsourceRetryBtn.addEventListener("click", () => {
+        if (typeof subsourceState.lastRetryAction === "function") {
+            subsourceState.lastRetryAction();
+        }
+    });
+
+    subsourceSwitchManualBtn.addEventListener("click", () => {
+        switchSourceMode("manual");
+    });
+
+    if (subsourceJumpTranslateBtn) {
+        subsourceJumpTranslateBtn.addEventListener("click", () => {
+            const target = translateBtn || styleCard;
+            if (target) {
+                target.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        });
+    }
+
+    subsourceChangeTitleBtn.addEventListener("click", () => {
+        if (Translator && Translator.isTranslating) return;
+        subsourceSelectionArea.hidden = true;
+        subsourceSrtPicker.hidden = true;
+        subsourceMovieResults.hidden = false;
+        clearSubsourceStatus();
+    });
+
+    subsourceFindSubtitlesBtn.addEventListener("click", handleFindEpisodeSubtitles);
+
+    subsourcePrevPageBtn.addEventListener("click", () => {
+        if (subsourceState.currentPage > 1) {
+            subsourceState.currentPage -= 1;
+            renderSubtitlePage();
+        }
+    });
+
+    subsourceNextPageBtn.addEventListener("click", () => {
+        const totalPages = Math.max(
+            1,
+            Math.ceil(subsourceState.subtitles.length / SubSource.PAGE_SIZE)
+        );
+        if (subsourceState.currentPage < totalPages) {
+            subsourceState.currentPage += 1;
+            renderSubtitlePage();
+        }
+    });
+}
+
+function setSubsourceStatus(message, type = "normal", retryFn = null) {
+    subsourceStatus.hidden = false;
+    subsourceStatus.className = "subsource-status" + (type === "error" ? " error" : type === "ok" ? " ok" : "");
+    subsourceStatus.textContent = message;
+
+    subsourceState.lastRetryAction = typeof retryFn === "function" ? retryFn : null;
+    subsourceRetryRow.hidden = !(type === "error");
+    updateClearResultsVisibility();
+}
+
+function clearSubsourceStatus() {
+    subsourceStatus.hidden = true;
+    subsourceStatus.textContent = "";
+    subsourceRetryRow.hidden = true;
+    subsourceState.lastRetryAction = null;
+    updateClearResultsVisibility();
+}
+
+async function handleSubsourceSearch() {
+    if (subsourceState.busy) return;
+
+
+    const query = subsourceQueryInput.value.trim();
+    if (!query) {
+        setSubsourceStatus("Please enter a movie or TV series name to search.", "error");
+        subsourceQueryInput.focus();
+        return;
+    }
+
+    subsourceState.busy = true;
+    subsourceSearchBtn.disabled = true;
+    subsourceSelectionArea.hidden = true;
+    subsourceSrtPicker.hidden = true;
+    subsourceMovieResults.hidden = true;
+    subsourceMovieResults.innerHTML = "";
+
+    setSubsourceStatus("Searching…");
+
+    try {
+        const movies = await SubSource.searchMovies(query);
+        subsourceState.movies = movies;
+
+        if (!movies.length) {
+            setSubsourceStatus(
+                "No matching movie or TV series found on SubSource.",
+                "error",
+                handleSubsourceSearch
+            );
+            return;
+        }
+
+        saveRecentSearch(query);
+        clearSubsourceStatus();
+        renderMovieCards(movies);
+        updateClearResultsVisibility();
+    } catch (err) {
+        setSubsourceStatus(
+            err?.message || "Search failed. Please try again.",
+            "error",
+            handleSubsourceSearch
+        );
+    } finally {
+        subsourceState.busy = false;
+        subsourceSearchBtn.disabled = false;
+    }
+}
+
+function renderMovieCards(movies) {
+    subsourceMovieResults.innerHTML = "";
+    subsourceMovieResults.hidden = false;
+
+    movies.forEach((movie) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "subsource-movie-card";
+
+        const posterWrap = document.createElement("div");
+        posterWrap.className = "subsource-poster-wrap";
+
+        const pill = document.createElement("span");
+        pill.className = "subsource-type-pill";
+        pill.textContent = movie.isSeries ? "TV Series" : "Movie";
+        posterWrap.appendChild(pill);
+
+        if (movie.seasonNumber) {
+            const seasonCorner = document.createElement("span");
+            seasonCorner.className = "subsource-season-corner";
+            seasonCorner.textContent = `Season ${movie.seasonNumber}`;
+            posterWrap.appendChild(seasonCorner);
+        }
+
+        const candidates = Array.isArray(movie.posterCandidates) && movie.posterCandidates.length > 0
+            ? movie.posterCandidates
+            : (movie.posterUrl ? [movie.posterUrl] : []);
+
+        if (candidates.length > 0) {
+            let candidateIdx = 0;
+            const img = document.createElement("img");
+            img.alt = movie.title;
+            img.loading = "eager";
+            img.referrerPolicy = "no-referrer";
+            img.decoding = "async";
+
+            const tryNextPoster = () => {
+                if (candidateIdx >= candidates.length) {
+                    img.remove();
+                    posterWrap.appendChild(createPosterFallback(movie.title));
+                    return;
+                }
+                img.src = candidates[candidateIdx++];
+            };
+
+            img.onerror = tryNextPoster;
+            tryNextPoster();
+            posterWrap.appendChild(img);
+        } else {
+            posterWrap.appendChild(createPosterFallback(movie.title));
+        }
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "subsource-movie-title";
+        titleEl.textContent = movie.title;
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "subsource-movie-meta";
+
+        const yearSpan = document.createElement("span");
+        yearSpan.textContent = movie.seasonNumber
+            ? `S${movie.seasonNumber}${movie.year ? " • " + movie.year : ""}`
+            : (movie.year || "Year N/A");
+        metaEl.appendChild(yearSpan);
+
+        if (movie.subCount !== null) {
+            const countSpan = document.createElement("span");
+            countSpan.textContent = `${movie.subCount} subs`;
+            metaEl.appendChild(countSpan);
+        }
+
+        btn.appendChild(posterWrap);
+        btn.appendChild(titleEl);
+        btn.appendChild(metaEl);
+
+        btn.addEventListener("click", () => handleSelectMovie(movie));
+        subsourceMovieResults.appendChild(btn);
+    });
+}
+
+function createPosterFallback(title) {
+    const box = document.createElement("div");
+    box.className = "subsource-poster-fallback";
+    box.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="3"/>
+            <path d="M7 15h4M13 15h4M7 11h10"/>
+        </svg>
+    `;
+    const label = document.createElement("span");
+    label.textContent = title || "No Poster";
+    box.appendChild(label);
+    return box;
+}
+
+async function handleSelectMovie(movie) {
+    subsourceState.selectedMovie = movie;
+    subsourceState.subtitles = [];
+    subsourceState.currentPage = 1;
+    subsourceSrtPicker.hidden = true;
+    subsourceSubList.innerHTML = "";
+    subsourcePagination.hidden = true;
+
+    subsourceMovieResults.hidden = true;
+    subsourceSelectionArea.hidden = false;
+
+    subsourceSelectedTitle.textContent = movie.year
+        ? `${movie.title} (${movie.year})`
+        : movie.title;
+
+    const countInfo = movie.subCount !== null ? ` • ${movie.subCount} total subtitles` : "";
+    subsourceSelectedMeta.textContent = `${movie.typeLabel} • English Subtitles Only${countInfo}`;
+
+    if (movie.isSeries) {
+        // TV Series: pre-fill season if detected on poster/title, otherwise ask manually
+        subsourceEpisodeArea.hidden = false;
+        subsourceSeasonInput.value = movie.seasonNumber ? String(movie.seasonNumber) : "";
+        subsourceEpisodeInput.value = "";
+        if (movie.seasonNumber) {
+            setSubsourceStatus(`Detected Season ${movie.seasonNumber}. Enter Episode number and tap Find English Subtitles.`);
+            subsourceEpisodeInput.focus();
+        } else {
+            setSubsourceStatus("Enter Season and Episode numbers, then tap Find English Subtitles.");
+            subsourceSeasonInput.focus();
+        }
+    } else {
+        // Movie: hide Season/Episode and load English subtitles immediately
+        subsourceEpisodeArea.hidden = true;
+        await loadEnglishSubtitlesForSelection(null, null);
+    }
+}
+
+async function handleFindEpisodeSubtitles() {
+    const movie = subsourceState.selectedMovie;
+    if (!movie) return;
+
+    const seasonVal = subsourceSeasonInput.value.trim();
+    const episodeVal = subsourceEpisodeInput.value.trim();
+
+    if (!seasonVal || Number(seasonVal) < 1) {
+        setSubsourceStatus("Please enter a valid Season number.", "error");
+        subsourceSeasonInput.focus();
+        return;
+    }
+    if (!episodeVal || Number(episodeVal) < 1) {
+        setSubsourceStatus("Please enter a valid Episode number.", "error");
+        subsourceEpisodeInput.focus();
+        return;
+    }
+
+    await loadEnglishSubtitlesForSelection(seasonVal, episodeVal);
+}
+
+async function loadEnglishSubtitlesForSelection(season, episode) {
+    const movie = subsourceState.selectedMovie;
+    if (!movie || subsourceState.busy) return;
+
+
+    subsourceState.busy = true;
+    subsourceFindSubtitlesBtn.disabled = true;
+    subsourceSubList.innerHTML = "";
+    subsourcePagination.hidden = true;
+    subsourceSrtPicker.hidden = true;
+
+    setSubsourceStatus("Loading subtitles…");
+
+    try {
+        const list = await SubSource.fetchEnglishSubtitles(
+            movie.movieId,
+            season,
+            episode
+        );
+
+        subsourceState.subtitles = list;
+        subsourceState.currentPage = 1;
+
+        if (!list.length) {
+            const msg = movie.isSeries
+                ? `No English subtitles found for Season ${season}, Episode ${episode}.`
+                : "No English subtitles found for this movie.";
+            setSubsourceStatus(
+                msg,
+                "error",
+                () => loadEnglishSubtitlesForSelection(season, episode)
+            );
+            return;
+        }
+
+        clearSubsourceStatus();
+        renderSubtitlePage();
+    } catch (err) {
+        setSubsourceStatus(
+            err?.message || "Failed to load subtitles.",
+            "error",
+            () => loadEnglishSubtitlesForSelection(season, episode)
+        );
+    } finally {
+        subsourceState.busy = false;
+        subsourceFindSubtitlesBtn.disabled = false;
+    }
+}
+
+function renderSubtitlePage() {
+    const all = subsourceState.subtitles;
+    const pageSize = SubSource.PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(all.length / pageSize));
+    const page = Math.min(Math.max(1, subsourceState.currentPage), totalPages);
+    subsourceState.currentPage = page;
+
+    const start = (page - 1) * pageSize;
+    const slice = all.slice(start, start + pageSize);
+
+    subsourceSubList.innerHTML = "";
+
+    slice.forEach((sub) => {
+        const card = document.createElement("div");
+        card.className = "subsource-sub-card";
+
+        const main = document.createElement("div");
+        main.className = "subsource-sub-main";
+
+        const releaseEl = document.createElement("div");
+        releaseEl.className = "subsource-sub-release";
+        releaseEl.textContent = sub.releaseName;
+        main.appendChild(releaseEl);
+
+        const tags = document.createElement("div");
+        tags.className = "subsource-tags";
+
+        const addTag = (text, extraClass = "") => {
+            if (!text) return;
+            const span = document.createElement("span");
+            span.className = "subsource-tag" + (extraClass ? ` ${extraClass}` : "");
+            span.textContent = text;
+            tags.appendChild(span);
+        };
+
+        addTag("English");
+        addTag(sub.releaseType);
+        addTag(sub.productionType);
+        if (sub.downloads !== null) {
+            addTag(`${sub.downloads.toLocaleString()} downloads`);
+        }
+        const formattedSize = SubSource.formatSize(sub.size);
+        if (formattedSize) {
+            addTag(formattedSize);
+        }
+        if (sub.framerate) {
+            addTag(`${sub.framerate} fps`);
+        }
+        if (sub.hearingImpaired) {
+            addTag("HI", "hi");
+        }
+        if (sub.rating) {
+            addTag(`Rating: ${sub.rating}`);
+        }
+
+        main.appendChild(tags);
+
+        const dlBtn = document.createElement("button");
+        dlBtn.type = "button";
+        dlBtn.className = "subsource-dl-btn";
+        dlBtn.textContent = "Download & Translate";
+        dlBtn.addEventListener("click", () => handleDownloadAndTranslateSubtitle(sub));
+
+        card.appendChild(main);
+        card.appendChild(dlBtn);
+        subsourceSubList.appendChild(card);
+    });
+
+    if (totalPages > 1) {
+        subsourcePagination.hidden = false;
+        subsourcePageInfo.textContent = `Page ${page} of ${totalPages} (${all.length} English subtitles)`;
+        subsourcePrevPageBtn.disabled = page <= 1;
+        subsourceNextPageBtn.disabled = page >= totalPages;
+    } else {
+        subsourcePagination.hidden = true;
+    }
+}
+
+async function handleDownloadAndTranslateSubtitle(sub) {
+    if (subsourceState.busy || Translator.isTranslating) {
+        return;
+    }
+
+
+    subsourceState.busy = true;
+    subsourceSrtPicker.hidden = true;
+    subsourceSrtChoiceList.innerHTML = "";
+
+    try {
+        setSubsourceStatus("Downloading…");
+        const zipBuffer = await SubSource.downloadZipBuffer(sub.subtitleId);
+
+        setSubsourceStatus("Extracting ZIP…");
+        const srtEntries = await ZipReader.extractSrtFiles(zipBuffer);
+
+        if (srtEntries.length === 1) {
+            await processExtractedSrtEntry(srtEntries[0]);
+        } else {
+            subsourceState.extractedEntries = srtEntries;
+            renderMultiSrtPicker(srtEntries);
+            setSubsourceStatus(
+                `Found ${srtEntries.length} .srt files inside the ZIP. Please choose one below.`
+            );
+        }
+    } catch (err) {
+        setSubsourceStatus(
+            err?.message || "Failed to download or extract subtitle ZIP.",
+            "error",
+            () => handleDownloadAndTranslateSubtitle(sub)
+        );
+    } finally {
+        subsourceState.busy = false;
+    }
+}
+
+function renderMultiSrtPicker(entries) {
+    subsourceSrtChoiceList.innerHTML = "";
+    subsourceSrtPicker.hidden = false;
+
+    entries.forEach((entry) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "subsource-srt-choice-btn";
+
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = entry.path;
+
+        const sizeSpan = document.createElement("span");
+        sizeSpan.textContent = SubSource.formatSize(entry.size);
+
+        btn.appendChild(nameSpan);
+        btn.appendChild(sizeSpan);
+
+        btn.addEventListener("click", async () => {
+            subsourceSrtPicker.hidden = true;
+            await processExtractedSrtEntry(entry);
+        });
+
+        subsourceSrtChoiceList.appendChild(btn);
+    });
+}
+
+async function processExtractedSrtEntry(entry) {
+    try {
+        setSubsourceStatus("Validating SRT…");
+
+        const fileObj = new File(
+            [entry.bytes],
+            entry.name,
+            { type: "application/x-subrip" }
+        );
+
+        // Validate using the exact existing SRTParser before handing off
+        const rawText = await fileObj.text();
+        const parsed = SRTParser.parse(rawText);
+        if (!parsed || parsed.length === 0) {
+            throw new Error("The selected .srt file contains no valid subtitle blocks.");
+        }
+
+        // Reuse the exact existing manual upload handler
+        applyUploadedSrtFile(fileObj);
+
+        setSubsourceStatus(`Loaded "${entry.name}" (${parsed.length} lines). Starting translation…`, "ok");
+
+        // Trigger the exact existing translation pipeline
+        await handleTranslate();
+    } catch (err) {
+        setSubsourceStatus(
+            err?.message || "Invalid SRT file extracted from archive.",
+            "error"
+        );
+    }
 }
 
 // =========================================================
@@ -398,17 +1209,40 @@ function selectPreset(presetId, save) {
 }
 
 // =========================================================
-// FILE SELECTION
+// FILE SELECTION (Shared entry point for Manual & SubSource)
 // =========================================================
+
+function applyUploadedSrtFile(file) {
+    updateLoadedSrtBadge(file);
+    if (file) {
+        activeSrtFile = file;
+        fileName.textContent = file.name;
+        fileName.style.color = "var(--success)";
+
+        // Sync srtFile.files via DataTransfer where supported
+        try {
+            if (typeof DataTransfer !== "undefined") {
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                srtFile.files = dt.files;
+            }
+        } catch {
+            // Fallback: activeSrtFile holds the File object cleanly
+        }
+    }
+    else {
+        activeSrtFile = null;
+        fileName.textContent = "No file selected.";
+        fileName.style.color = "var(--muted)";
+    }
+}
 
 function handleFileSelection() {
     if (srtFile.files && srtFile.files.length > 0) {
-        fileName.textContent = srtFile.files[0].name;
-        fileName.style.color = "var(--success)";
+        applyUploadedSrtFile(srtFile.files[0]);
     }
     else {
-        fileName.textContent = "No file selected.";
-        fileName.style.color = "var(--muted)";
+        applyUploadedSrtFile(null);
     }
 }
 
@@ -426,7 +1260,7 @@ function handleNewFile() {
 
     // Clearing the value also lets the same file be picked again
     srtFile.value = "";
-    handleFileSelection();
+    applyUploadedSrtFile(null);
 
     mainError.textContent = "";
     resultInfo.innerHTML = "";
@@ -448,9 +1282,22 @@ function handleNewFile() {
 // CUSTOM PROMPT
 // =========================================================
 
+function syncCustomPromptStatus() {
+    const val = (customPrompt && customPrompt.value ? customPrompt.value : "").trim();
+    if (customPromptDot) {
+        customPromptDot.classList.toggle("saved", val.length > 0);
+    }
+    if (customPromptStatus) {
+        customPromptStatus.textContent = val.length > 0
+            ? `Active • ${val.length} chars`
+            : "Optional • Extra instructions";
+    }
+}
+
 function handleEditPrompt() {
     promptEditor.style.display = "block";
     editPromptBtn.style.display = "none";
+    if (customPromptCard) customPromptCard.classList.remove("is-saved");
     customPrompt.focus();
 }
 
@@ -462,8 +1309,9 @@ function handleSavePrompt() {
         customPrompt.value
     );
 
+    syncCustomPromptStatus();
     promptEditor.style.display = "none";
-    editPromptBtn.style.display = "block";
+    editPromptBtn.style.display = "inline-flex";
 }
 
 // =========================================================
@@ -533,9 +1381,15 @@ async function handleTranslate() {
         return;
     }
 
-    if (!srtFile.files || srtFile.files.length === 0) {
-        showError("Please select an English SRT file.");
-        srtFile.focus();
+    const file = activeSrtFile || (srtFile.files && srtFile.files.length > 0 ? srtFile.files[0] : null);
+
+    if (!file) {
+        showError("Please select an English SRT file or download one via Search Subtitles.");
+        if (subsourceState.mode === "search") {
+            subsourceQueryInput.focus();
+        } else {
+            srtFile.focus();
+        }
         return;
     }
 
@@ -545,7 +1399,8 @@ async function handleTranslate() {
         customPrompt.value
     );
 
-    // Disable button while translating
+    // Disable button & lock source navigation while translating
+    setTranslationLock(true);
     translateBtn.disabled = true;
     translateBtn.textContent = "Translating...";
 
@@ -567,6 +1422,8 @@ async function handleTranslate() {
     }
 
     statusCard.style.display = "block";
+    updateLoadedSrtBadge(file);
+    statusCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     // Show waiting and resume notes from the Gemini code in the activity line
     GeminiAPI.onStatus = (text) => {
@@ -576,8 +1433,6 @@ async function handleTranslate() {
     };
 
     try {
-        const file = srtFile.files[0];
-
         const result = await Translator.translateFile(
             file,
             apiKey,
@@ -693,6 +1548,7 @@ async function handleTranslate() {
         }
     }
     finally {
+        setTranslationLock(false);
         GeminiAPI.onStatus = null;
         translateBtn.disabled = false;
         translateBtn.textContent = "Translate SRT";
@@ -784,7 +1640,7 @@ function handleDownload() {
         return;
     }
 
-    // UTF-8 BOM for Malayalam
+    // UTF-8 BOM for Malayalam support
     const textWithBom = "\uFEFF" + outputText;
 
     // Android WebView download handler
