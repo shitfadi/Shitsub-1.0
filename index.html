@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 
     <meta name="theme-color" content="#0b0f0d">
-    <meta name="description" content="ShitSub - English SRT to Natural Kerala Malayalam">
+    <meta name="description" content="ShitSub turns English SRT movie and series subtitles into natural, everyday Kerala Malayalam using Gemini AI. Search SubSource or upload .srt files directly in your browser with 18+, Family Friendly, or custom style options.">
     <meta name="google-site-verification" content="poNnC0-XyrpeWhlyLj0j7sol4ePkySre-0ZBgoFq-nw" />
+    <link rel="canonical" href="https://shitfadi.github.io/Shitsub-1.0/">
 
     <!-- PWA / iPhone Home Screen settings -->
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,17 +15,38 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="ShitSub">
 
+    <!-- Open Graph / Social & Search Site Name -->
+    <meta property="og:site_name" content="ShitSub">
+    <meta property="og:title" content="ShitSub — Natural Kerala Malayalam SRT Subtitle Translator">
+    <meta property="og:description" content="ShitSub turns English SRT movie and series subtitles into natural, everyday Kerala Malayalam using Gemini AI. Search SubSource or upload .srt files directly in your browser.">
+    <meta property="og:url" content="https://shitfadi.github.io/Shitsub-1.0/">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://shitfadi.github.io/Shitsub-1.0/favicon.png">
+
     <!-- Website manifest and app icons -->
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
 
+    <link rel="icon" type="image/png" sizes="192x192" href="https://shitfadi.github.io/Shitsub-1.0/favicon.png">
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
     <link rel="icon" type="image/png" sizes="512x512" href="./assets/icon-512.png">
 
-    <title>ShitSub - SRT Translator</title>
+    <title>ShitSub — Natural Kerala Malayalam SRT Subtitle Translator</title>
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
+
+    <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "ShitSub",
+      "alternateName": "ShitSub SRT Translator",
+      "url": "https://shitfadi.github.io/Shitsub-1.0/",
+      "description": "ShitSub translates English SRT movie and series subtitles into natural, everyday Kerala Malayalam using Gemini AI, with built-in SubSource search, manual SRT upload, and 18+ or Family Friendly tone presets."
+    }
+    </script>
 </head>
 <body>
 
@@ -59,7 +81,7 @@
 
 <div id="menuBackdrop" class="menu-backdrop"></div>
 
-<aside id="sideMenu" class="side-menu" aria-hidden="true">
+<aside id="sideMenu" class="side-menu" aria-hidden="true" data-nosnippet>
     <div class="side-menu-head">
         <div class="side-menu-title">Menu</div>
         <button id="menuCloseBtn" class="menu-close" type="button" aria-label="Close menu">
@@ -90,7 +112,7 @@
 
     <!-- iPhone / iPad only: how to add the site to the Home Screen.
          Information only. Shown by app.js, hidden once the site runs from the Home Screen. -->
-    <div id="iosInstallCard" class="menu-card" hidden>
+    <div id="iosInstallCard" class="menu-card" hidden data-nosnippet>
         <div class="menu-card-head">
             <span class="menu-item-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
