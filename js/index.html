@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+
+    <meta name="theme-color" content="#0b0f0d">
+    <meta name="description" content="ShitSub turns English SRT movie and series subtitles into natural, everyday Kerala Malayalam using Gemini AI. Search SubSource or upload .srt files directly in your browser with 18+, Family Friendly, or custom style options.">
+    <meta name="google-site-verification" content="poNnC0-XyrpeWhlyLj0j7sol4ePkySre-0ZBgoFq-nw" />
+    <link rel="canonical" href="https://shitfadi.github.io/Shitsub-1.0/">
+
+    <!-- PWA / iPhone Home Screen settings -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="ShitSub">
+
+    <!-- Open Graph / Social & Search Site Name -->
+    <meta property="og:site_name" content="ShitSub">
+    <meta property="og:title" content="ShitSub — Natural Kerala Malayalam SRT Subtitle Translator">
+    <meta property="og:description" content="ShitSub turns English SRT movie and series subtitles into natural, everyday Kerala Malayalam using Gemini AI. Search SubSource or upload .srt files directly in your browser.">
+    <meta property="og:url" content="https://shitfadi.github.io/Shitsub-1.0/">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://shitfadi.github.io/Shitsub-1.0/favicon.png">
+
+    <!-- Website manifest and app icons -->
+    <link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+
+    <link rel="icon" type="image/png" sizes="192x192" href="https://shitfadi.github.io/Shitsub-1.0/favicon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="./assets/icon-512.png">
+
+    <title>ShitSub — Natural Kerala Malayalam SRT Subtitle Translator</title>
+    <link rel="stylesheet" href="./css/style.css?v=18">
+    <link rel="stylesheet" href="./css/presets.css?v=5">
+    <link rel="stylesheet" href="./css/subsource.css?v=12">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+
+    <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "ShitSub",
+      "alternateName": "ShitSub SRT Translator",
+      "url": "https://shitfadi.github.io/Shitsub-1.0/",
+      "description": "ShitSub translates English SRT movie and series subtitles into natural, everyday Kerala Malayalam using Gemini AI, with built-in SubSource search, manual SRT upload, and 18+ or Family Friendly tone presets."
+    }
+    </script>
+</head>
+<body>
+
+<!-- BACKGROUND VIDEO -->
+<video
+    id="backgroundVideo"
+    class="background-video"
+    autoplay
+    muted
+    loop
+    playsinline
+    preload="auto"
+>
+    <source src="./assets/background.mp4" type="video/mp4">
+</video>
+
+<div class="video-overlay"></div>
+
+<!-- HAMBURGER MENU -->
+<button
+    id="menuBtn"
+    class="menu-btn"
+    type="button"
+    aria-label="Open menu"
+    aria-expanded="false"
+    aria-controls="sideMenu"
+>
+    <span></span>
+    <span></span>
+    <span></span>
+</button>
+
+<div id="menuBackdrop" class="menu-backdrop"></div>
+
+<aside id="sideMenu" class="side-menu" aria-hidden="true" data-nosnippet>
+    <div class="side-menu-head">
+        <div class="side-menu-title">Menu</div>
+        <button id="menuCloseBtn" class="menu-close" type="button" aria-label="Close menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 6l12 12M18 6L6 18"/>
+            </svg>
+        </button>
+    </div>
+
+    <a class="menu-item" href="./downloads/ShitSub.apk" download>
+        <span class="menu-item-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>
+            </svg>
+        </span>
+        <span class="menu-item-text">
+            <span class="menu-item-title">Download ShitSub App</span>
+            <span class="menu-item-sub">Android APK • Latest version</span>
+        </span>
+    </a>
+
+    <div class="menu-note">
+        For Android phones only. After downloading, open the file and allow
+        "Install unknown apps" if your phone asks.
+    </div>
+
+    <!-- iPhone / iPad only: how to add the site to the Home Screen.
+         Information only. Shown by app.js, hidden once the site runs from the Home Screen. -->
+    <div id="iosInstallCard" class="menu-card" hidden data-nosnippet>
+        <div class="menu-card-head">
+            <span class="menu-item-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 15V4M8.5 7.5L12 4l3.5 3.5"/>
+                    <path d="M6 11v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-8"/>
+                </svg>
+            </span>
+            <span class="menu-item-text">
+                <span class="menu-item-title">Use ShitSub as an app</span>
+                <span class="menu-item-sub">Add it to your Home Screen</span>
+            </span>
+        </div>
+
+        <ol class="menu-card-steps">
+            <li>Open this page in Safari</li>
+            <li>Tap the Share button (the square with an arrow)</li>
+            <li>Tap Add to Home Screen</li>
+            <li>Tap Add</li>
+        </ol>
+
+        <p class="menu-card-note">
+            Then open ShitSub from your Home Screen. It runs full screen, like an app.
+            The app keeps its own saved settings, so you may need to enter your API key once.
+        </p>
+    </div>
+
+    <button id="reloadBtn" class="menu-item menu-item-button" type="button">
+        <span class="menu-item-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 12a8 8 0 1 1-2.34-5.66"/>
+                <path d="M20 4v5h-5"/>
+            </svg>
+        </span>
+        <span class="menu-item-text">
+            <span class="menu-item-title">Reload App</span>
+            <span class="menu-item-sub">Fresh start. Your settings are kept.</span>
+        </span>
+    </button>
+</aside>
+
+<!-- MAIN APP -->
+<div class="app">
+
+    <!-- HEADER -->
+    <header class="header">
+        <div class="brand">
+            <div class="logo">ShitSub</div>
+            <div class="tagline">English SRT → Natural Kerala Malayalam</div>
+        </div>
+    </header>
+
+    <!-- GEMINI API KEY (Compact Professional Drawer) -->
+    <section id="geminiApiCard" class="card api-card api-card-compact">
+        <div class="api-bar-top">
+            <div class="api-bar-left">
+                <span id="geminiKeyDot" class="api-status-dot" aria-hidden="true"></span>
+                <div class="api-bar-copy">
+                    <div class="api-bar-title">Gemini API Key</div>
+                    <div id="apiKeyStatus" class="api-bar-sub">Not configured</div>
+                </div>
+            </div>
+            <div class="api-bar-right">
+                <button id="editApiKeyBtn" type="button" class="subsource-mini-btn" style="display:none;">
+                    Change Key
+                </button>
+            </div>
+        </div>
+
+        <div id="geminiKeyEditor" class="api-bar-editor">
+            <div class="api-input-row">
+                <input
+                    id="apiKey"
+                    type="password"
+                    placeholder="Paste your Gemini API key (AIza...)"
+                    autocomplete="off"
+                    spellcheck="false"
+                >
+                <button id="saveApiKeyBtn" type="button" class="subsource-mini-btn primary-pill api-save-pill">
+                    Save
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- SUBTITLE SOURCE MODE -->
+    <section class="card source-mode-card">
+        <div class="section-title">Subtitle Source</div>
+
+        <div class="source-mode-group" role="tablist" aria-label="Subtitle source">
+            <button
+                type="button"
+                id="modeSearchBtn"
+                class="source-mode-btn active"
+                role="tab"
+                aria-selected="true"
+                aria-controls="subsourceCard"
+            >
+                <span class="preset-name">Search Subtitles</span>
+                <span class="preset-sub">Find English subtitles on SubSource</span>
+            </button>
+
+            <button
+                type="button"
+                id="modeManualBtn"
+                class="source-mode-btn"
+                role="tab"
+                aria-selected="false"
+                aria-controls="manualUploadCard"
+            >
+                <span class="preset-name">Manual SRT Upload</span>
+                <span class="preset-sub">Select an .srt file from device</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- MANUAL SRT FILE -->
+    <section id="manualUploadCard" class="card" role="tabpanel" hidden>
+        <div class="section-title">Subtitle File</div>
+
+        <label for="srtFile">Select English SRT</label>
+        <input
+            id="srtFile"
+            class="file-input"
+            type="file"
+            accept=".srt,text/plain,application/x-subrip"
+        >
+
+        <div id="fileName" class="prompt-info">No file selected.</div>
+    </section>
+
+    <!-- SEARCH SUBTITLES (SUBSOURCE) -->
+    <section id="subsourceCard" class="card" role="tabpanel">
+        <div class="subsource-card-head">
+            <div class="section-title">Search Subtitles</div>
+            <div class="subsource-head-actions">
+                <button
+                    id="subsourceClearResultsBtn"
+                    type="button"
+                    class="subsource-mini-btn"
+                    hidden
+                >
+                    Clear Results
+                </button>
+                <span class="subsource-badge">English • SubSource</span>
+            </div>
+        </div>
+
+        <!-- Professional Integrated Search Bar -->
+        <div class="subsource-search-section">
+            <label for="subsourceQuery">Movie or TV Series</label>
+            <div class="subsource-search-capsule">
+                <span class="subsource-search-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="7"/>
+                        <path d="M20 20l-3.5-3.5"/>
+                    </svg>
+                </span>
+                <input
+                    id="subsourceQuery"
+                    type="text"
+                    placeholder="Search movie or TV show..."
+                    autocomplete="off"
+                    spellcheck="false"
+                >
+                <button
+                    id="subsourceClearQueryBtn"
+                    type="button"
+                    class="subsource-clear-btn"
+                    aria-label="Clear search"
+                    hidden
+                >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                         stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+                <button
+                    id="subsourceSearchBtn"
+                    type="button"
+                    class="subsource-search-submit"
+                >
+                    Search
+                </button>
+            </div>
+
+            <!-- Recent Searches Chip Row -->
+            <div id="subsourceRecentRow" class="subsource-recent-row" hidden>
+                <span class="subsource-recent-label">Recent:</span>
+                <div id="subsourceRecentChips" class="subsource-recent-chips"></div>
+            </div>
+        </div>
+
+        <!-- Status & Retry -->
+        <div id="subsourceStatus" class="subsource-status" hidden></div>
+        <div id="subsourceRetryRow" class="subsource-retry-row" hidden>
+            <button id="subsourceRetryBtn" type="button" class="subsource-mini-btn primary-pill">
+                Retry
+            </button>
+            <button id="subsourceSwitchManualBtn" type="button" class="subsource-mini-btn">
+                Use Manual Upload
+            </button>
+        </div>
+
+        <!-- Step 2: Movie / Series Poster Results -->
+        <div id="subsourceMovieResults" class="subsource-movie-grid" hidden></div>
+
+        <!-- Step 3 & 4: Selected Title, Episode Inputs (TV only) & English Subtitles -->
+        <div id="subsourceSelectionArea" hidden>
+            <div class="subsource-divider"></div>
+
+            <div class="subsource-selected-bar">
+                <div class="subsource-selected-info">
+                    <div id="subsourceSelectedTitle" class="subsource-selected-title"></div>
+                    <div id="subsourceSelectedMeta" class="subsource-selected-sub"></div>
+                </div>
+                <div class="subsource-selected-actions">
+                    <button id="subsourceJumpTranslateBtn" type="button" class="subsource-mini-btn">
+                        Jump to Translate
+                    </button>
+                    <button id="subsourceChangeTitleBtn" type="button" class="subsource-mini-btn">
+                        Change Title
+                    </button>
+                </div>
+            </div>
+
+            <!-- Shown ONLY when selected item is a TV Series -->
+            <div id="subsourceEpisodeArea" hidden>
+                <div class="subsource-episode-grid">
+                    <div>
+                        <label for="subsourceSeason">Season</label>
+                        <input
+                            id="subsourceSeason"
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputmode="numeric"
+                            placeholder="1"
+                        >
+                    </div>
+                    <div>
+                        <label for="subsourceEpisode">Episode</label>
+                        <input
+                            id="subsourceEpisode"
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputmode="numeric"
+                            placeholder="1"
+                        >
+                    </div>
+                    <button
+                        id="subsourceFindSubtitlesBtn"
+                        type="button"
+                        class="subsource-mini-btn primary-pill subsource-episode-btn"
+                    >
+                        Find Subtitles
+                    </button>
+                </div>
+            </div>
+
+            <!-- Multi-SRT Selection inside downloaded ZIP -->
+            <div id="subsourceSrtPicker" class="subsource-srt-picker" hidden>
+                <div class="subsource-srt-picker-title">
+                    Multiple .srt files found in ZIP — choose one to translate:
+                </div>
+                <div id="subsourceSrtChoiceList" class="subsource-srt-choice-list"></div>
+            </div>
+
+            <!-- Subtitle Releases List + Pagination -->
+            <div id="subsourceSubList" class="subsource-sub-list"></div>
+
+            <div id="subsourcePagination" class="subsource-pagination" hidden>
+                <button id="subsourcePrevPageBtn" type="button" class="subsource-mini-btn">
+                    Previous
+                </button>
+                <div id="subsourcePageInfo" class="subsource-page-info"></div>
+                <button id="subsourceNextPageBtn" type="button" class="subsource-mini-btn">
+                    Next
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- TRANSLATION STYLE -->
+    <section id="styleCard" class="card style-card">
+        <div class="section-title">Translation Style</div>
+
+        <div class="preset-group" role="radiogroup" aria-label="Translation style">
+            <button type="button" class="preset-btn" data-preset="adult" role="radio" aria-checked="true">
+                <span class="preset-name">18+</span>
+                <span class="preset-sub">Raw &amp; vulgar</span>
+            </button>
+
+            <button type="button" class="preset-btn" data-preset="family" role="radio" aria-checked="false">
+                <span class="preset-name">Family Friendly</span>
+                <span class="preset-sub">Clean &amp; not vulgar</span>
+            </button>
+
+            <button type="button" class="preset-btn preset-wide" data-preset="none" role="radio" aria-checked="false">
+                <span class="preset-name">None</span>
+                <span class="preset-sub">Base rules only</span>
+            </button>
+        </div>
+
+        <div id="presetHint" class="preset-hint"></div>
+    </section>
+
+    <!-- CUSTOM PROMPT (Compact Single-Row Bar) -->
+    <section id="customPromptCard" class="card api-card api-card-compact">
+        <div class="api-bar-top">
+            <div class="api-bar-left">
+                <span id="customPromptDot" class="api-status-dot" aria-hidden="true"></span>
+                <div class="api-bar-copy">
+                    <div class="api-bar-title">Custom Prompt</div>
+                    <div id="customPromptStatus" class="api-bar-sub">Optional • Extra instructions</div>
+                </div>
+            </div>
+            <div class="api-bar-right">
+                <button id="editPromptBtn" type="button" class="subsource-mini-btn">
+                    Edit
+                </button>
+            </div>
+        </div>
+
+        <div id="promptEditor" class="prompt-editor api-bar-editor" style="display:none;">
+            <label for="customPrompt">Your Extra Instructions</label>
+            <textarea
+                id="customPrompt"
+                placeholder="Optional: add your own instructions, for example character names and their Malayalam spelling..."
+            ></textarea>
+
+            <div class="api-actions">
+                <button id="savePromptBtn" type="button" class="subsource-mini-btn primary-pill">
+                    Save Prompt
+                </button>
+            </div>
+
+            <div class="prompt-info">
+                Your saved prompt will be remembered on this device.
+            </div>
+        </div>
+    </section>
+
+    <!-- TRANSLATE -->
+    <section class="card translate-card">
+        <button id="translateBtn" type="button" class="secondary-btn translate-btn">
+            Translate SRT
+        </button>
+        <div id="mainError" class="error"></div>
+    </section>
+
+    <!-- TRANSLATION PROGRESS -->
+    <section id="statusCard" class="card status-card">
+        <div class="status-card-head">
+            <div class="section-title">Translation Progress</div>
+            <span id="srtLineBadge" class="subsource-badge" hidden>0 lines</span>
+        </div>
+
+        <div class="progress-header">
+            <div id="statusText" class="status-text">
+                Getting your subtitles ready...
+            </div>
+            <div id="progressPercent" class="progress-percent">0%</div>
+        </div>
+
+        <div class="progress-container">
+            <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <div id="activityText" class="activity-text">Reading subtitles...</div>
+    </section>
+
+    <!-- RESULT -->
+    <section id="resultCard" class="card result-card">
+        <div class="section-title">Translation Complete</div>
+
+        <div id="resultInfo" class="result-info"></div>
+
+        <button id="downloadBtn" type="button" class="secondary-btn download-btn">
+            Download Malayalam SRT
+        </button>
+
+        <button id="newFileBtn" type="button" class="secondary-btn new-file-btn">
+            Translate Another File
+        </button>
+    </section>
+
+    <!-- FOOTER -->
+    <footer class="footer">
+        ShitSub • English SRT → Colloquial Kerala Malayalam
+        <br>
+        Created by Fadi
+    </footer>
+
+</div>
+
+<!-- SERVICE WORKER -->
+<script>
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+            navigator.serviceWorker.register("./sw.js").catch(function (error) {
+                console.error("Service worker registration failed:", error);
+            });
+        });
+    }
+</script>
+
+<!-- CLOUDFLARE TURNSTILE (INVISIBLE) -->
+<div id="cfTurnstileBox" class="cf-turnstile" data-sitekey="0x4AAAAAAGk1Hl1APO1lXtsj" data-size="invisible"></div>
+
+<!-- EXISTING APPLICATION SCRIPTS -->
+<script src="./js/config.js?v=7"></script>
+<script src="./js/srt-parser.js"></script>
+<script src="./js/gemini-api.js?v=33"></script>
+<script src="./js/translator.js"></script>
+<script src="./js/presets.js?v=2"></script>
+<script src="./js/zip-reader.js?v=1"></script>
+<script src="./js/subsource.js?v=6"></script>
+<script src="./js/app.js?v=27"></script>
+
+</body>
+</html>
