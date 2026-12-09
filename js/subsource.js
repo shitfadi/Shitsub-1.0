@@ -6,19 +6,47 @@
    - TV Series season/episode filtering
    - Paginated English subtitle discovery
    - Safe ZIP extraction -> File object -> existing upload handler
+   - Cloudflare Turnstile token header & single-use reset
 ========================================================= */
 
 const SubSource = (() => {
     const BASE_URL = "https://shitsub-subsource-proxy.fadilshit3.workers.dev";
     const PAGE_SIZE = 10;
 
-    // ---------------------------------------------------------
-    // Safe API Error Classifier (never leaks API key)
-    // ---------------------------------------------------------
+    async function getTurnstileToken() {
+        if (typeof window === "undefined" || !window.turnstile) {
+            return "";
+        }
+        try {
+            const existing = window.turnstile.getResponse("#cfTurnstileBox");
+            if (existing) {
+                return existing;
+            }
+            return await new Promise((resolve) => {
+                window.turnstile.execute("#cfTurnstileBox", {
+                    callback: (token) => resolve(token || ""),
+                    "error-callback": () => resolve(""),
+                    "expired-callback": () => resolve("")
+                });
+            });
+        } catch {
+            return "";
+        }
+    }
+
+    function resetTurnstileToken() {
+        if (typeof window !== "undefined" && window.turnstile) {
+            try {
+                window.turnstile.reset("#cfTurnstileBox");
+            } catch {
+                // Ignore Turnstile reset errors
+            }
+        }
+    }
 
     function mapHttpError(status, fallbackMessage) {
         if (status === 401 || status === 403) {
-            return "Invalid, expired, or unauthorized SubSource API key.";
+            return "Access denied or verification failed for SubSource proxy.";
         }
         if (status === 404) {
             return "Requested movie or subtitle was not found on SubSource.";
@@ -33,7 +61,11 @@ const SubSource = (() => {
     }
 
     async function requestJson(path) {
-        const headers = { "Accept": "application/json" };
+        const token = await getTurnstileToken();
+        const headers = {
+            "Accept": "application/json",
+            "X-Turnstile-Token": token
+        };
 
         let response;
         try {
@@ -42,12 +74,15 @@ const SubSource = (() => {
                 headers
             });
         } catch (err) {
+            resetTurnstileToken();
             if (err && err.name === "AbortError") {
                 throw new Error("SubSource request timed out. Please retry.");
             }
             throw new Error(
                 "Network or CORS error connecting to SubSource. Check your internet connection or browser permissions."
             );
+        } finally {
+            resetTurnstileToken();
         }
 
         let data = null;
@@ -64,10 +99,6 @@ const SubSource = (() => {
 
         return data;
     }
-
-    // ---------------------------------------------------------
-    // Response Normalizers
-    // ---------------------------------------------------------
 
     function extractArray(payload, candidateKeys) {
         if (Array.isArray(payload)) return payload;
@@ -101,7 +132,7 @@ const SubSource = (() => {
             raw.url
         ].filter(Boolean).join(" ");
 
-        const m = haystack.match(/(?:season[\s\-_]*|s)(\d{1,2})/i);
+        const m = haystack.match(/(?:season[\s\-_]*|s)(\d{1,2}) /i);
         if (m && m[1]) {
             const num = parseInt(m[1], 10);
             if (Number.isFinite(num) && num > 0) {
@@ -155,6 +186,21 @@ const SubSource = (() => {
             raw.count ??
             null;
 
+        const rawPreviewSubs = Array.isArray(raw.subtitles)
+            ? raw.subtitles
+            : (Array.isArray(raw.latestSubtitles) ? raw.latestSubtitles : []);
+        const previewSubtitles = rawPreviewSubs
+            .filter(isEnglishSubtitle)
+            .map(normalizeSubtitleItem)
+            .filter((s) => s.subtitleId !== null && s.subtitleId !== undefined)
+            .slice(0, 3);
+
+        const downloadsCount =
+            raw.downloadsCount ??
+            raw.totalDownloads ??
+            raw.downloads ??
+            null;
+
         return {
             movieId,
             title,
@@ -166,7 +212,9 @@ const SubSource = (() => {
                 : (isSeries ? "TV Series" : "Movie"),
             posterUrl,
             posterCandidates,
-            subCount: typeof subCount === "number" ? subCount : null
+            subCount: typeof subCount === "number" ? subCount : null,
+            downloadsCount: typeof downloadsCount === "number" ? downloadsCount : null,
+            previewSubtitles
         };
     }
 
@@ -227,10 +275,6 @@ const SubSource = (() => {
         };
     }
 
-    // ---------------------------------------------------------
-    // API Operations
-    // ---------------------------------------------------------
-
     function assignSequentialSeasonsForDuplicates(items) {
         const groups = new Map();
         items.forEach((item, idx) => {
@@ -270,6 +314,29 @@ const SubSource = (() => {
         return assignSequentialSeasonsForDuplicates(normalized);
     }
 
+    async function fetchPopularMovies() {
+        const currentYear = String(new Date().getFullYear());
+        const candidatePaths = [
+            `/movies/search?searchType=text&q=${encodeURIComponent(currentYear)}`
+        ];
+
+        for (const path of candidatePaths) {
+            try {
+                const payload = await requestJson(path);
+                const list = extractArray(payload, ["results", "movies", "items", "data"]);
+                const normalized = list
+                    .map(normalizeMovieItem)
+                    .filter((item) => item.movieId !== null && item.movieId !== undefined);
+                if (normalized.length > 0) {
+                    return assignSequentialSeasonsForDuplicates(normalized).slice(0, 8);
+                }
+            } catch {
+                // Fall through to next candidate endpoint
+            }
+        }
+        return [];
+    }
+
     async function fetchEnglishSubtitles(movieId, season, episode) {
         if (movieId === null || movieId === undefined || movieId === "") {
             throw new Error("Invalid title selection.");
@@ -292,29 +359,25 @@ const SubSource = (() => {
         const payload = await requestJson(`/subtitles?${params.toString()}`);
         const rawList = extractArray(payload, ["subtitles", "results", "items", "data"]);
 
-        // Enforce English-only strictly on client side as well
         let englishOnly = rawList.filter(isEnglishSubtitle).map(normalizeSubtitleItem)
             .filter((s) => s.subtitleId !== null && s.subtitleId !== undefined);
 
-        // Client-side episode/season narrowing if API returns full-season or mixed items
         if (hasSeason || hasEpisode) {
             const sNum = hasSeason ? parseInt(String(season).trim(), 10) : null;
             const eNum = hasEpisode ? parseInt(String(episode).trim(), 10) : null;
 
             const filtered = englishOnly.filter((sub) => {
-                // If structured season/episode fields exist on item, check them
                 if (sub.season !== null && sNum !== null && Number(sub.season) !== sNum) {
                     return false;
                 }
                 if (sub.episode !== null && eNum !== null && Number(sub.episode) !== eNum) {
                     return false;
                 }
-                // Also check release name patterns like S01E02 or 1x02 when structured fields are absent
                 if (sub.season === null && sub.episode === null && sNum !== null && eNum !== null) {
                     const sPad = String(sNum).padStart(2, "0");
                     const ePad = String(eNum).padStart(2, "0");
-                    const rx = new RegExp(`(?:s0?${sNum}e0?${eNum}|s${sPad}e${ePad}|\\b${sNum}x${ePad}\\b)`, "i");
-                    const anyEpRx = /(?:s\d{1,2}e\d{1,2}|\b\d{1,2}x\d{2}\b)/i;
+                    const rx = new RegExp(`(?:s0?${sNum}e0?${eNum}|s${sPad}e${ePad}|\b${sNum}x${ePad}\b)`, "i");
+                    const anyEpRx = /(?:s\d{1,2}e\d{1,2}|\d{1,2}x\d{2})/i;
                     if (anyEpRx.test(sub.releaseName) && !rx.test(sub.releaseName)) {
                         return false;
                     }
@@ -331,7 +394,10 @@ const SubSource = (() => {
     }
 
     async function downloadZipBuffer(subtitleId) {
-        const headers = {};
+        const token = await getTurnstileToken();
+        const headers = {
+            "X-Turnstile-Token": token
+        };
 
         let response;
         try {
@@ -340,7 +406,10 @@ const SubSource = (() => {
                 headers
             });
         } catch {
+            resetTurnstileToken();
             throw new Error("Download interrupted or blocked by network/CORS permissions.");
+        } finally {
+            resetTurnstileToken();
         }
 
         if (!response.ok) {
@@ -362,6 +431,7 @@ const SubSource = (() => {
     return {
         PAGE_SIZE,
         searchMovies,
+        fetchPopularMovies,
         fetchEnglishSubtitles,
         downloadZipBuffer,
         formatSize
