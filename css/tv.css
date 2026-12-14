@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v6 - Zero-Lag Cards & Clean Recent)
+   SHITSUB - Google TV Mode Stylesheet (v7 - Butter-Smooth D-Pad)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -20,7 +20,7 @@ html.tv-mode *::after {
     -webkit-backdrop-filter: none !important;
 }
 
-/* Hide mobile-only & unwanted elements on TV immediately before first paint */
+/* Hide mobile-only & unwanted elements on TV */
 html.tv-mode .background-video,
 html.tv-mode .video-overlay,
 html.tv-mode .source-mode-card,
@@ -59,7 +59,7 @@ html.tv-mode .app {
     box-sizing: border-box;
 }
 
-/* HEADER: Clean, aesthetic text logo placement on top-left */
+/* HEADER */
 html.tv-mode .header {
     display: flex !important;
     flex-direction: row !important;
@@ -147,7 +147,7 @@ html.tv-mode .tv-status-pill.ready .tv-status-dot {
     background: #4ade80;
 }
 
-/* COMPACT, PROFESSIONAL SINGLE-ROW TOP BAR */
+/* COMPACT SINGLE-ROW TOP BAR */
 html.tv-mode .tv-quick-bar {
     display: flex !important;
     flex-direction: row !important;
@@ -182,7 +182,7 @@ html.tv-mode .tv-pill-btn.active {
     border-color: rgba(184, 247, 200, 0.35);
 }
 
-/* ALWAYS-VISIBLE INLINE STYLE STRIP (hidden only in API Key view) */
+/* INLINE STYLE STRIP */
 html.tv-mode .tv-style-strip {
     display: flex !important;
     flex-direction: row !important;
@@ -220,7 +220,7 @@ html.tv-mode .tv-style-chip.active {
     border-color: #b8f7c8;
 }
 
-/* INLINE DRAWERS (Prompt & API Key) */
+/* INLINE DRAWERS (Prompt & API Key with View/Edit toggle) */
 html.tv-mode .tv-inline-drawer {
     background: #131a16 !important;
     border: 1px solid rgba(184, 247, 200, 0.25) !important;
@@ -234,10 +234,30 @@ html.tv-mode .tv-drawer-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     margin-bottom: 14px;
 }
 
-/* SEARCH AREA: Frameless & clean */
+html.tv-mode .tv-drawer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+html.tv-mode .tv-saved-preview {
+    background: #0e1411;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 14px;
+    color: #c2cfc8;
+    line-height: 1.45;
+    margin-bottom: 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* SEARCH AREA */
 html.tv-mode #subsourceCard {
     background: transparent !important;
     border: none !important;
@@ -286,7 +306,7 @@ html.tv-mode .subsource-search-submit {
     border: none;
 }
 
-/* RECENT SEARCH CHIPS: Hide the delete 'x' button on TV so remote clicks the movie name directly */
+/* RECENT SEARCH CHIPS */
 html.tv-mode .subsource-recent-row {
     justify-content: center;
     margin-top: 10px;
@@ -308,35 +328,39 @@ html.tv-mode #subsourceRecentChips [title*="Delete" i] {
     display: none !important;
 }
 
-/* HORIZONTAL 5-CARD POSTER ROW: Strict layout containment + zero transforms for butter-smooth D-pad focus */
+/* HORIZONTAL POSTER ROW: Fixed geometry + GPU-light styling so D-pad never sticks or lags */
 html.tv-mode #subsourceMovieResults.subsource-movie-grid {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     overflow-x: auto !important;
     overflow-y: hidden !important;
+    overflow-anchor: none !important;
     gap: 16px !important;
     padding: 8px 4px 12px !important;
     scroll-behavior: auto !important;
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card {
-    flex: 0 0 calc((100% - 64px) / 5) !important;
-    min-width: 190px !important;
-    max-width: 240px !important;
+    flex: 0 0 210px !important;
+    width: 210px !important;
+    min-width: 210px !important;
+    max-width: 210px !important;
     background: #131a16 !important;
     border: 2.5px solid rgba(255, 255, 255, 0.1) !important;
-    border-radius: 14px;
+    border-radius: 12px;
     padding: 10px !important;
     box-shadow: none !important;
     transform: none !important;
     contain: layout paint style;
+    box-sizing: border-box;
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card:hover,
 html.tv-mode #subsourceMovieResults .subsource-movie-card:focus,
-html.tv-mode #subsourceMovieResults .subsource-movie-card:focus-visible {
-    background: #1a2720 !important;
+html.tv-mode #subsourceMovieResults .subsource-movie-card:focus-visible,
+html.tv-mode #subsourceMovieResults .subsource-movie-card.tv-card-focused {
+    background: #1c2c23 !important;
     border-color: #b8f7c8 !important;
     outline: none !important;
     box-shadow: none !important;
@@ -344,12 +368,17 @@ html.tv-mode #subsourceMovieResults .subsource-movie-card:focus-visible {
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card img {
+    width: 100% !important;
+    height: 270px !important;
+    object-fit: cover !important;
+    border-radius: 8px !important;
+    display: block;
+    background: #0e1411;
     transform: none !important;
     filter: none !important;
-    will-change: auto !important;
 }
 
-/* REFINED, NON-GLARING DARK OBSIDIAN TRANSLATE SRT BUTTON */
+/* TRANSLATE SRT BUTTON */
 html.tv-mode .translate-card {
     background: transparent !important;
     border: none !important;
@@ -402,6 +431,48 @@ html.tv-mode .subsource-recent-chip:focus-visible {
     outline: 2.5px solid #b8f7c8 !important;
     outline-offset: 2px;
     border-color: #b8f7c8 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+
+/* TV LOAD MORE BUTTON AT END OF 8-CARD ROW */
+html.tv-mode #subsourceMovieResults .tv-load-more-btn {
+    flex: 0 0 180px !important;
+    width: 180px !important;
+    min-width: 180px !important;
+    max-width: 180px !important;
+    min-height: 330px;
+    background: #131a16 !important;
+    border: 2px dashed rgba(184, 247, 200, 0.35) !important;
+    border-radius: 12px;
+    padding: 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px;
+    color: #b8f7c8 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    text-align: center;
+    cursor: pointer;
+    box-sizing: border-box;
+    contain: layout paint style;
+}
+
+html.tv-mode #subsourceMovieResults .tv-load-more-btn .tv-load-more-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: #8fa397;
+}
+
+html.tv-mode #subsourceMovieResults .tv-load-more-btn:hover,
+html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus,
+html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus-visible {
+    background: #1c2c23 !important;
+    border: 2.5px solid #b8f7c8 !important;
+    outline: none !important;
     box-shadow: none !important;
     transform: none !important;
 }
