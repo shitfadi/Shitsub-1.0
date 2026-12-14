@@ -49,10 +49,24 @@
         }
     })();
     </script>
+    <!-- Critical inline TV CSS: prevents ANY millisecond flash of mobile UI or video before tv.css loads -->
+    <style>
+        html.tv-mode, html.tv-mode body { background: #0b0f0d !important; color: #f1f5f9 !important; }
+        html.tv-mode .background-video,
+        html.tv-mode .video-overlay,
+        html.tv-mode .source-mode-card,
+        html.tv-mode .style-card,
+        html.tv-mode #customPromptCard,
+        html.tv-mode #geminiApiCard,
+        html.tv-mode .menu-btn,
+        html.tv-mode .footer,
+        html.tv-mode .subsource-card-head,
+        html.tv-mode .subsource-search-section > label { display: none !important; }
+    </style>
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=6">
+    <link rel="stylesheet" href="./css/tv.css?v=8">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
@@ -252,28 +266,42 @@
         <button type="button" class="tv-style-chip" data-tv-preset="none">None</button>
     </div>
 
-    <!-- TV INLINE PROMPT DRAWER -->
+    <!-- TV INLINE PROMPT DRAWER (View mode + Edit button so keyboard never auto-pops) -->
     <section id="tvPromptDrawer" class="card tv-inline-drawer" hidden>
         <div class="tv-drawer-head">
             <div class="section-title">Custom Prompt</div>
-            <button type="button" id="tvClosePromptDrawer" class="subsource-mini-btn">Done</button>
+            <div class="tv-drawer-actions">
+                <button type="button" id="tvEditPromptBtn" class="subsource-mini-btn primary-pill">Edit</button>
+                <button type="button" id="tvClosePromptDrawer" class="subsource-mini-btn">Done</button>
+            </div>
         </div>
-        <label for="tvCustomPromptInput">Your Extra Instructions</label>
-        <textarea id="tvCustomPromptInput" placeholder="Optional: add your own instructions, for example character names and their Malayalam spelling..."></textarea>
-        <div class="api-actions">
-            <button type="button" id="tvSavePromptBtn" class="subsource-mini-btn primary-pill">Save Prompt</button>
+        <div id="tvPromptPreviewBox" class="tv-saved-preview">No custom prompt saved.</div>
+        <div id="tvPromptEditorBox" hidden>
+            <label for="tvCustomPromptInput">Your Extra Instructions</label>
+            <textarea id="tvCustomPromptInput" placeholder="Optional: add your own instructions, for example character names and their Malayalam spelling..."></textarea>
+            <div class="api-actions">
+                <button type="button" id="tvSavePromptBtn" class="subsource-mini-btn primary-pill">Save Prompt</button>
+                <button type="button" id="tvCancelPromptBtn" class="subsource-mini-btn">Cancel</button>
+            </div>
         </div>
     </section>
 
-    <!-- TV INLINE API KEY DRAWER -->
+    <!-- TV INLINE API KEY DRAWER (View mode + Edit button so keyboard never auto-pops) -->
     <section id="tvApiDrawer" class="card tv-inline-drawer" hidden>
         <div class="tv-drawer-head">
             <div class="section-title">Gemini API Key</div>
-            <button type="button" id="tvCloseApiDrawer" class="subsource-mini-btn">Done</button>
+            <div class="tv-drawer-actions">
+                <button type="button" id="tvEditApiBtn" class="subsource-mini-btn primary-pill">Edit Key</button>
+                <button type="button" id="tvCloseApiDrawer" class="subsource-mini-btn">Done</button>
+            </div>
         </div>
-        <div class="api-input-row">
-            <input id="tvApiKeyInput" type="password" placeholder="Paste your Gemini API key (AIza...)" autocomplete="off" spellcheck="false">
-            <button type="button" id="tvSaveApiKeyBtn" class="subsource-mini-btn primary-pill api-save-pill">Save</button>
+        <div id="tvApiPreviewBox" class="tv-saved-preview">Not connected. Click Edit Key to add your Gemini API key.</div>
+        <div id="tvApiEditorBox" hidden>
+            <div class="api-input-row">
+                <input id="tvApiKeyInput" type="password" placeholder="Paste your Gemini API key (AIza...)" autocomplete="off" spellcheck="false">
+                <button type="button" id="tvSaveApiKeyBtn" class="subsource-mini-btn primary-pill api-save-pill">Save</button>
+                <button type="button" id="tvCancelApiBtn" class="subsource-mini-btn">Cancel</button>
+            </div>
         </div>
         <div id="tvApiKeyMsg" class="prompt-info">Saved locally on this device.</div>
     </section>
@@ -616,7 +644,7 @@
 <script src="./js/zip-reader.js?v=1"></script>
 <script src="./js/subsource.js?v=6"></script>
 <script src="./js/app.js?v=30"></script>
-<script src="./js/tv-ui.js?v=6"></script>
+<script src="./js/tv-ui.js?v=8"></script>
 
 </body>
 </html>
