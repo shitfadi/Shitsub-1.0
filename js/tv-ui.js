@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v7 - Deterministic D-Pad & View/Edit Drawers)
+   SHITSUB - Google TV Mode Controller (v10 - Ultra-Smooth 5-Card Paging)
    ========================================================= */
 
 (function () {
@@ -46,6 +46,13 @@
         const reloadBtn = document.getElementById("reloadBtn");
         const recentChipsContainer = document.getElementById("subsourceRecentChips");
         const movieResultsContainer = document.getElementById("subsourceMovieResults");
+        const searchQueryInput = document.getElementById("subsourceQuery");
+        const searchSubmitBtn = document.getElementById("subsourceSearchBtn");
+
+        const moviePager = document.getElementById("tvMoviePager");
+        const prevPageBtn = document.getElementById("tvPrevPageBtn");
+        const loadMoreBtn = document.getElementById("tvLoadMoreBtn");
+        const pagerInfo = document.getElementById("tvPagerInfo");
 
         let currentView = "search";
         let overlayHistoryPushed = false;
@@ -53,17 +60,58 @@
         if (quickBar) quickBar.hidden = false;
         if (styleStrip) styleStrip.hidden = false;
 
-        // 1. RELIABLE RELOAD APP IN TV WEBVIEW (cache-busting hard reload)
-        if (reloadBtn) {
-            reloadBtn.addEventListener("click", (e) => {
+        // Trigger lazy Turnstile load on first search interaction so it is ready before search
+        const ensureTurnstileReady = () => {
+            if (typeof window.__loadShitsubTurnstile === "function") {
+                window.__loadShitsubTurnstile();
+            }
+        };
+        if (searchQueryInput) searchQueryInput.addEventListener("focus", ensureTurnstileReady, { once: true });
+        if (searchSubmitBtn) searchSubmitBtn.addEventListener("click", ensureTurnstileReady, { once: true });
+
+        // 1. BULLETPROOF RELOAD APP FOR TV WEBVIEW + SERVICE WORKER
+        let isReloading = false;
+        function hardReloadTvApp(e) {
+            if (e) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
+            }
+            if (isReloading) return;
+            isReloading = true;
+
+            const titleEl = reloadBtn && reloadBtn.querySelector(".menu-item-title");
+            if (titleEl) titleEl.textContent = "Reloading...";
+
+            const finishReload = () => {
                 try {
                     const url = new URL(window.location.href);
                     url.searchParams.set("_r", String(Date.now()));
-                    window.location.replace(url.toString());
+                    window.location.href = url.toString();
                 } catch (_) {
                     window.location.reload();
+                }
+                setTimeout(() => {
+                    try { window.location.reload(); } catch (_) {}
+                }, 250);
+            };
+
+            // Clear Cache Storage (preserves localStorage API key & custom prompt)
+            if (window.caches && typeof window.caches.keys === "function") {
+                window.caches.keys()
+                    .then((keys) => Promise.all(keys.map((k) => window.caches.delete(k))))
+                    .then(finishReload)
+                    .catch(finishReload);
+            } else {
+                finishReload();
+            }
+        }
+
+        if (reloadBtn) {
+            reloadBtn.setAttribute("tabindex", "0");
+            reloadBtn.addEventListener("click", hardReloadTvApp, true);
+            reloadBtn.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " " || e.keyCode === 13 || e.keyCode === 23) {
+                    hardReloadTvApp(e);
                 }
             }, true);
         }
@@ -96,169 +144,216 @@
             new MutationObserver(sanitizeRecentChipsForTv).observe(recentChipsContainer, { childList: true, subtree: true });
         }
 
-        // 3. CAP RENDERED POSTERS TO 8 AT A TIME + "LOAD MORE" BUTTON + ZERO-LAG D-PAD
-        const TV_CARD_BATCH_SIZE = 8;
-        let tvVisibleCardLimit = TV_CARD_BATCH_SIZE;
-        let tvExtraCardQueue = [];
-        let tvIsMutatingCards = false;
+        // 3. ULTRA-SMOOTH 5-CARD FIXED PAGING (ZERO HORIZONTAL SCROLL, ZERO REFLOW)
+        const TV_PAGE_SIZE = 5;
+        let tvAllCards = [];
+        let tvVisibleCards = [];
+        let tvPageIndex = 0;
+        let tvActiveCard = null;
+        let tvIsUpdatingGrid = false;
+        let tvLastKeyTime = 0;
 
-        function scrollItemIntoViewInstant(el) {
-            if (!movieResultsContainer || !el) return;
-            const containerRect = movieResultsContainer.getBoundingClientRect();
-            const itemRect = el.getBoundingClientRect();
-            const pad = 24;
-            if (itemRect.right > containerRect.right - pad) {
-                movieResultsContainer.scrollLeft += (itemRect.right - containerRect.right) + pad;
-            } else if (itemRect.left < containerRect.left + pad) {
-                movieResultsContainer.scrollLeft -= (containerRect.left - itemRect.left) + pad;
+        function suspendCardImage(card) {
+            const img = card.querySelector("img");
+            if (!img) return;
+            const currentSrc = img.getAttribute("src");
+            if (currentSrc) {
+                img.dataset.tvSrc = currentSrc;
+                img.removeAttribute("src");
             }
         }
 
-        function appendNextCardBatch() {
-            if (!movieResultsContainer || tvExtraCardQueue.length === 0) return;
-            tvIsMutatingCards = true;
+        function restoreCardImage(card) {
+            const img = card.querySelector("img");
+            if (!img) return;
+            if (!img.getAttribute("src") && img.dataset.tvSrc) {
+                img.setAttribute("src", img.dataset.tvSrc);
+            }
+            img.setAttribute("decoding", "async");
+            img.setAttribute("loading", "eager");
+        }
+
+        function updatePagerUi() {
+            if (!moviePager) return;
+            const total = tvAllCards.length;
+            if (total <= TV_PAGE_SIZE || (movieResultsContainer && movieResultsContainer.hidden)) {
+                moviePager.hidden = true;
+                return;
+            }
+            const start = tvPageIndex * TV_PAGE_SIZE;
+            const end = Math.min(start + TV_PAGE_SIZE, total);
+            const remaining = total - end;
+
+            moviePager.hidden = false;
+            if (prevPageBtn) prevPageBtn.hidden = tvPageIndex === 0;
+            if (loadMoreBtn) {
+                loadMoreBtn.hidden = remaining <= 0;
+                if (remaining > 0) {
+                    loadMoreBtn.textContent = `Load More (+${Math.min(TV_PAGE_SIZE, remaining)}) →`;
+                }
+            }
+            if (pagerInfo) {
+                pagerInfo.textContent = `Showing ${start + 1}–${end} of ${total}`;
+            }
+        }
+
+        function setFocusedCard(card) {
+            if (tvActiveCard && tvActiveCard !== card) {
+                tvActiveCard.classList.remove("tv-card-focused");
+            }
+            tvActiveCard = card || null;
+            if (tvActiveCard) {
+                tvActiveCard.classList.add("tv-card-focused");
+            }
+        }
+
+        function renderTvCardPage(pageIdx, focusFirst) {
+            if (!movieResultsContainer) return;
+            tvIsUpdatingGrid = true;
             try {
-                const oldMoreBtn = movieResultsContainer.querySelector(".tv-load-more-btn");
-                if (oldMoreBtn) oldMoreBtn.remove();
+                // Suspend images on currently visible cards before swapping out
+                tvVisibleCards.forEach(suspendCardImage);
 
-                const nextBatch = tvExtraCardQueue.splice(0, TV_CARD_BATCH_SIZE);
-                tvVisibleCardLimit += nextBatch.length;
+                const totalPages = Math.max(1, Math.ceil(tvAllCards.length / TV_PAGE_SIZE));
+                tvPageIndex = Math.max(0, Math.min(pageIdx, totalPages - 1));
 
-                nextBatch.forEach((card, offset) => {
+                const start = tvPageIndex * TV_PAGE_SIZE;
+                const slice = tvAllCards.slice(start, start + TV_PAGE_SIZE);
+                tvVisibleCards = slice;
+
+                const frag = document.createDocumentFragment();
+                slice.forEach((card, i) => {
                     card.setAttribute("tabindex", "0");
-                    const img = card.querySelector("img");
-                    if (img) {
-                        img.setAttribute("decoding", "async");
-                        img.setAttribute("loading", "lazy");
-                    }
-                    movieResultsContainer.appendChild(card);
+                    card.dataset.tvSlot = String(i);
+                    card.classList.remove("tv-card-focused");
+                    restoreCardImage(card);
+                    frag.appendChild(card);
                 });
 
-                renderLoadMoreButtonIfNeeded();
+                movieResultsContainer.innerHTML = "";
+                movieResultsContainer.appendChild(frag);
+                tvActiveCard = null;
+                updatePagerUi();
 
-                if (nextBatch[0]) {
-                    nextBatch[0].focus({ preventScroll: true });
-                    scrollItemIntoViewInstant(nextBatch[0]);
+                if (focusFirst && slice[0]) {
+                    slice[0].focus({ preventScroll: true });
+                    setFocusedCard(slice[0]);
                 }
             } finally {
-                tvIsMutatingCards = false;
+                tvIsUpdatingGrid = false;
             }
         }
 
-        function renderLoadMoreButtonIfNeeded() {
-            if (!movieResultsContainer) return;
-            const existingBtn = movieResultsContainer.querySelector(".tv-load-more-btn");
-            if (existingBtn) existingBtn.remove();
+        function captureFreshSearchResults() {
+            if (!movieResultsContainer || tvIsUpdatingGrid) return;
+            const rawCards = Array.from(movieResultsContainer.querySelectorAll(".subsource-movie-card"));
+            if (rawCards.length === 0) {
+                tvAllCards = [];
+                tvVisibleCards = [];
+                tvActiveCard = null;
+                if (moviePager) moviePager.hidden = true;
+                return;
+            }
 
-            if (tvExtraCardQueue.length === 0) return;
-
-            const remaining = tvExtraCardQueue.length;
-            const nextCount = Math.min(TV_CARD_BATCH_SIZE, remaining);
-            const moreBtn = document.createElement("button");
-            moreBtn.type = "button";
-            moreBtn.className = "tv-load-more-btn";
-            moreBtn.setAttribute("tabindex", "0");
-            moreBtn.innerHTML =
-                `<span>Load More</span>` +
-                `<span class="tv-load-more-sub">+${nextCount} of ${remaining} more</span>`;
-
-            moreBtn.addEventListener("click", (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                appendNextCardBatch();
+            // Immediately cancel image fetches on cards 6+ BEFORE browser decodes them!
+            rawCards.forEach((card, idx) => {
+                if (idx >= TV_PAGE_SIZE) {
+                    suspendCardImage(card);
+                }
             });
 
-            movieResultsContainer.appendChild(moreBtn);
+            tvAllCards = rawCards;
+            renderTvCardPage(0, false);
         }
 
-        function applyTvCardCapAndOptimize() {
-            if (!movieResultsContainer || tvIsMutatingCards) return;
-            tvIsMutatingCards = true;
-            try {
-                // Reset queue on fresh search render
-                tvVisibleCardLimit = TV_CARD_BATCH_SIZE;
-                tvExtraCardQueue = [];
+        if (prevPageBtn) {
+            prevPageBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                if (tvPageIndex > 0) renderTvCardPage(tvPageIndex - 1, true);
+            });
+        }
 
-                const existingMore = movieResultsContainer.querySelector(".tv-load-more-btn");
-                if (existingMore) existingMore.remove();
-
-                const allCards = Array.from(movieResultsContainer.querySelectorAll(".subsource-movie-card"));
-                allCards.forEach((card, idx) => {
-                    if (idx >= TV_CARD_BATCH_SIZE) {
-                        card.remove();
-                        tvExtraCardQueue.push(card);
-                        return;
-                    }
-                    if (!card.hasAttribute("tabindex")) {
-                        card.setAttribute("tabindex", "0");
-                    }
-                    card.dataset.tvCardIndex = String(idx);
-                    const img = card.querySelector("img");
-                    if (img) {
-                        img.setAttribute("decoding", "async");
-                        img.setAttribute("loading", idx < 5 ? "eager" : "lazy");
-                    }
-                });
-
-                renderLoadMoreButtonIfNeeded();
-            } finally {
-                tvIsMutatingCards = false;
-            }
+        if (loadMoreBtn) {
+            loadMoreBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                const maxPage = Math.ceil(tvAllCards.length / TV_PAGE_SIZE) - 1;
+                if (tvPageIndex < maxPage) renderTvCardPage(tvPageIndex + 1, true);
+            });
         }
 
         if (movieResultsContainer) {
-            applyTvCardCapAndOptimize();
+            captureFreshSearchResults();
             new MutationObserver(() => {
-                if (!tvIsMutatingCards) applyTvCardCapAndOptimize();
+                if (!tvIsUpdatingGrid) captureFreshSearchResults();
             }).observe(movieResultsContainer, { childList: true, subtree: false });
 
+            // Watch hidden attribute so pager hides cleanly when results clear or title is selected
+            new MutationObserver(updatePagerUi).observe(movieResultsContainer, { attributes: true, attributeFilter: ["hidden"] });
+
             movieResultsContainer.addEventListener("focusin", (e) => {
-                const item = e.target.closest(".subsource-movie-card, .tv-load-more-btn");
-                if (!item) return;
-                movieResultsContainer.querySelectorAll(".tv-card-focused").forEach((c) => c.classList.remove("tv-card-focused"));
-                if (item.classList.contains("subsource-movie-card")) {
-                    item.classList.add("tv-card-focused");
+                const card = e.target.closest(".subsource-movie-card");
+                if (card) setFocusedCard(card);
+            });
+
+            movieResultsContainer.addEventListener("focusout", (e) => {
+                if (!movieResultsContainer.contains(e.relatedTarget)) {
+                    setFocusedCard(null);
                 }
-                scrollItemIntoViewInstant(item);
             });
 
             movieResultsContainer.addEventListener("keydown", (e) => {
-                const activeItem = document.activeElement && document.activeElement.closest(".subsource-movie-card, .tv-load-more-btn");
-                if (!activeItem) return;
+                const card = document.activeElement && document.activeElement.closest(".subsource-movie-card");
+                if (!card) return;
 
-                const rowItems = Array.from(movieResultsContainer.querySelectorAll(".subsource-movie-card, .tv-load-more-btn"));
-                const idx = rowItems.indexOf(activeItem);
+                // Throttle held-down D-pad repeats so weak TV CPUs never queue stale focus jumps
+                const now = performance.now();
+                if (e.repeat && now - tvLastKeyTime < 70) {
+                    e.preventDefault();
+                    return;
+                }
+                tvLastKeyTime = now;
+
+                const idx = tvVisibleCards.indexOf(card);
                 if (idx === -1) return;
 
                 if (e.key === "ArrowRight" || e.keyCode === 39) {
-                    if (idx < rowItems.length - 1) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const next = rowItems[idx + 1];
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (idx < tvVisibleCards.length - 1) {
+                        const next = tvVisibleCards[idx + 1];
                         next.focus({ preventScroll: true });
-                        scrollItemIntoViewInstant(next);
+                        setFocusedCard(next);
+                    } else if (loadMoreBtn && !loadMoreBtn.hidden) {
+                        loadMoreBtn.focus({ preventScroll: true });
                     }
                 } else if (e.key === "ArrowLeft" || e.keyCode === 37) {
+                    e.preventDefault();
+                    e.stopPropagation();
                     if (idx > 0) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const prev = rowItems[idx - 1];
+                        const prev = tvVisibleCards[idx - 1];
                         prev.focus({ preventScroll: true });
-                        scrollItemIntoViewInstant(prev);
+                        setFocusedCard(prev);
+                    } else if (prevPageBtn && !prevPageBtn.hidden) {
+                        prevPageBtn.focus({ preventScroll: true });
                     }
                 } else if (e.key === "ArrowUp" || e.keyCode === 38) {
                     e.preventDefault();
                     e.stopPropagation();
-                    const searchInput = document.getElementById("subsourceQuery");
-                    if (searchInput) searchInput.focus();
+                    if (searchQueryInput) searchQueryInput.focus();
                 } else if (e.key === "ArrowDown" || e.keyCode === 40) {
                     e.preventDefault();
                     e.stopPropagation();
-                    const translateBtn = document.getElementById("translateBtn");
-                    if (translateBtn && !translateBtn.disabled) translateBtn.focus();
+                    if (loadMoreBtn && !loadMoreBtn.hidden) {
+                        loadMoreBtn.focus();
+                    } else if (prevPageBtn && !prevPageBtn.hidden) {
+                        prevPageBtn.focus();
+                    } else {
+                        const translateBtn = document.getElementById("translateBtn");
+                        if (translateBtn && !translateBtn.disabled) translateBtn.focus();
+                    }
                 } else if (e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) {
                     e.preventDefault();
-                    activeItem.click();
+                    card.click();
                 }
             });
         }
@@ -367,12 +462,10 @@
             } else if (view === "prompt") {
                 if (pillPrompt) pillPrompt.classList.add("active");
                 pushOverlayHistory();
-                // Open in VIEW mode first so TV keyboard never auto-pops!
                 syncPromptDrawerState(false);
             } else if (view === "api") {
                 if (pillApi) pillApi.classList.add("active");
                 pushOverlayHistory();
-                // Open in VIEW mode first so TV keyboard never auto-pops!
                 syncApiDrawerState(false);
             }
         }
