@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v7 - Butter-Smooth D-Pad)
+   SHITSUB - Google TV Mode Stylesheet (v10 - Ultra-Smooth 5-Card Grid)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -8,9 +8,10 @@ html.tv-mode body {
     background: #0b0f0d !important;
     color: #f1f5f9;
     overflow-x: hidden;
+    text-rendering: optimizeSpeed;
 }
 
-/* Kill ALL transitions, animations, and backdrop blurs on TV for zero-jitter D-pad movement */
+/* Kill ALL transitions, animations, shadows, and backdrop blurs on TV */
 html.tv-mode *,
 html.tv-mode *::before,
 html.tv-mode *::after {
@@ -18,6 +19,7 @@ html.tv-mode *::after {
     animation: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
 }
 
 /* Hide mobile-only & unwanted elements on TV */
@@ -55,7 +57,7 @@ html.tv-mode .app {
     max-width: 1280px;
     width: 100%;
     margin: 0 auto;
-    padding: 22px 48px 28px;
+    padding: 20px 44px 24px;
     box-sizing: border-box;
 }
 
@@ -67,7 +69,7 @@ html.tv-mode .header {
     justify-content: space-between !important;
     text-align: left !important;
     gap: 16px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
     padding: 0 2px;
 }
 
@@ -156,7 +158,7 @@ html.tv-mode .tv-quick-bar {
     justify-content: center;
     gap: 4px;
     padding: 4px 6px;
-    margin: 0 auto 12px;
+    margin: 0 auto 10px;
     width: fit-content;
     max-width: 100%;
     border-radius: 999px;
@@ -190,7 +192,7 @@ html.tv-mode .tv-style-strip {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin: 0 auto 16px;
+    margin: 0 auto 14px;
 }
 
 html.tv-mode .tv-style-label {
@@ -261,7 +263,6 @@ html.tv-mode .tv-saved-preview {
 html.tv-mode #subsourceCard {
     background: transparent !important;
     border: none !important;
-    box-shadow: none !important;
     padding: 0 !important;
     margin-bottom: 14px;
 }
@@ -283,12 +284,11 @@ html.tv-mode .subsource-search-section {
 }
 
 html.tv-mode .subsource-search-capsule {
-    min-height: 50px;
+    min-height: 48px;
     border-radius: 999px;
     padding: 4px 6px 4px 16px;
     background: #141c18 !important;
     border: 1.5px solid rgba(184, 247, 200, 0.35) !important;
-    box-shadow: none !important;
 }
 
 html.tv-mode #subsourceQuery {
@@ -328,63 +328,105 @@ html.tv-mode #subsourceRecentChips [title*="Delete" i] {
     display: none !important;
 }
 
-/* HORIZONTAL POSTER ROW: Fixed geometry + GPU-light styling so D-pad never sticks or lags */
+/* ZERO-SCROLL 5-CARD FIXED GRID (NO overflow-x layer, max 5 posters in GPU RAM!) */
 html.tv-mode #subsourceMovieResults.subsource-movie-grid {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    overflow-anchor: none !important;
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
     gap: 16px !important;
-    padding: 8px 4px 12px !important;
-    scroll-behavior: auto !important;
+    overflow: visible !important;
+    padding: 6px 2px 10px !important;
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card {
-    flex: 0 0 210px !important;
-    width: 210px !important;
-    min-width: 210px !important;
-    max-width: 210px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
     background: #131a16 !important;
     border: 2.5px solid rgba(255, 255, 255, 0.1) !important;
-    border-radius: 12px;
-    padding: 10px !important;
-    box-shadow: none !important;
+    border-radius: 10px;
+    padding: 8px !important;
     transform: none !important;
     contain: layout paint style;
     box-sizing: border-box;
+    cursor: pointer;
 }
 
-html.tv-mode #subsourceMovieResults .subsource-movie-card:hover,
 html.tv-mode #subsourceMovieResults .subsource-movie-card:focus,
 html.tv-mode #subsourceMovieResults .subsource-movie-card:focus-visible,
 html.tv-mode #subsourceMovieResults .subsource-movie-card.tv-card-focused {
     background: #1c2c23 !important;
     border-color: #b8f7c8 !important;
     outline: none !important;
-    box-shadow: none !important;
     transform: none !important;
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card img {
     width: 100% !important;
-    height: 270px !important;
+    height: 255px !important;
     object-fit: cover !important;
-    border-radius: 8px !important;
+    border-radius: 6px !important;
     display: block;
     background: #0e1411;
     transform: none !important;
     filter: none !important;
 }
 
+/* 5-CARD PAGER BAR ("Previous 5" / "Load More (+5)") */
+.tv-movie-pager {
+    display: none;
+}
+
+html.tv-mode .tv-movie-pager:not([hidden]) {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin: 10px auto 4px;
+}
+
+html.tv-mode .tv-pager-info {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #8fa397;
+}
+
+html.tv-mode .tv-pager-btn {
+    background: #131a16;
+    color: #d7e4dc;
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+html.tv-mode .tv-pager-btn.tv-pager-primary {
+    color: #b8f7c8;
+    border-color: rgba(184, 247, 200, 0.45);
+}
+
+html.tv-mode .tv-pager-btn:focus,
+html.tv-mode .tv-pager-btn:focus-visible {
+    background: #b8f7c8 !important;
+    color: #0b0f0d !important;
+    border-color: #b8f7c8 !important;
+    outline: 2.5px solid #ffffff !important;
+    outline-offset: 2px;
+}
+
+/* CONTENT-VISIBILITY FOR LONG SUBTITLE RELEASE LISTS */
+html.tv-mode #subsourceSubList .subsource-sub-card {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 74px;
+}
+
 /* TRANSLATE SRT BUTTON */
 html.tv-mode .translate-card {
     background: transparent !important;
     border: none !important;
-    box-shadow: none !important;
     padding: 0 !important;
-    margin: 18px auto 12px !important;
+    margin: 16px auto 10px !important;
     max-width: 320px !important;
     width: 100% !important;
     text-align: center;
@@ -401,12 +443,11 @@ html.tv-mode #translateBtn.translate-btn {
     background: #15211b !important;
     color: #b8f7c8 !important;
     border: 1.5px solid rgba(184, 247, 200, 0.5) !important;
-    box-shadow: none !important;
     cursor: pointer;
 }
 
 html.tv-mode #translateBtn.translate-btn:focus-visible,
-html.tv-mode #translateBtn.translate-btn:hover {
+html.tv-mode #translateBtn.translate-btn:focus {
     background: #b8f7c8 !important;
     color: #0b0f0d !important;
     border-color: #b8f7c8 !important;
@@ -422,6 +463,7 @@ html.tv-mode #translateBtn.translate-btn:disabled {
 
 /* INSTANT ZERO-LAG MINT FOCUS RING FOR CONTROLS */
 html.tv-mode button:focus-visible,
+html.tv-mode button:focus,
 html.tv-mode input:focus-visible,
 html.tv-mode textarea:focus-visible,
 html.tv-mode .subsource-sub-card:focus-within,
@@ -431,48 +473,5 @@ html.tv-mode .subsource-recent-chip:focus-visible {
     outline: 2.5px solid #b8f7c8 !important;
     outline-offset: 2px;
     border-color: #b8f7c8 !important;
-    box-shadow: none !important;
-    transform: none !important;
-}
-
-
-/* TV LOAD MORE BUTTON AT END OF 8-CARD ROW */
-html.tv-mode #subsourceMovieResults .tv-load-more-btn {
-    flex: 0 0 180px !important;
-    width: 180px !important;
-    min-width: 180px !important;
-    max-width: 180px !important;
-    min-height: 330px;
-    background: #131a16 !important;
-    border: 2px dashed rgba(184, 247, 200, 0.35) !important;
-    border-radius: 12px;
-    padding: 16px !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 8px;
-    color: #b8f7c8 !important;
-    font-size: 15px !important;
-    font-weight: 700 !important;
-    text-align: center;
-    cursor: pointer;
-    box-sizing: border-box;
-    contain: layout paint style;
-}
-
-html.tv-mode #subsourceMovieResults .tv-load-more-btn .tv-load-more-sub {
-    font-size: 12px;
-    font-weight: 500;
-    color: #8fa397;
-}
-
-html.tv-mode #subsourceMovieResults .tv-load-more-btn:hover,
-html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus,
-html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus-visible {
-    background: #1c2c23 !important;
-    border: 2.5px solid #b8f7c8 !important;
-    outline: none !important;
-    box-shadow: none !important;
     transform: none !important;
 }
