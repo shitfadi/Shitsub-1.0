@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v10 - Ultra-Smooth 5-Card Grid)
+   SHITSUB - Google TV Mode Stylesheet (v11 - Horizontal Swipe + Zero Jitter)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -8,6 +8,7 @@ html.tv-mode body {
     background: #0b0f0d !important;
     color: #f1f5f9;
     overflow-x: hidden;
+    scroll-behavior: auto !important;
     text-rendering: optimizeSpeed;
 }
 
@@ -39,17 +40,31 @@ html.tv-mode .menu-note {
     display: none !important;
 }
 
-/* Exclusive TV Views:
-   - Style toggle (#tvStyleStrip) stays visible in Search, Manual, and Custom Prompt
-   - Style toggle is hidden ONLY in Gemini API Key view (tv-view-api) */
-html.tv-mode.tv-view-manual #subsourceCard,
-html.tv-mode.tv-view-prompt #subsourceCard,
-html.tv-mode.tv-view-prompt #manualUploadCard,
-html.tv-mode.tv-view-prompt .translate-card,
-html.tv-mode.tv-view-api #subsourceCard,
-html.tv-mode.tv-view-api #manualUploadCard,
-html.tv-mode.tv-view-api .translate-card,
-html.tv-mode.tv-view-api #tvStyleStrip {
+/* Eliminate off-screen GPU compositing layers when Side Menu is closed */
+html.tv-mode #sideMenu:not(.open),
+html.tv-mode #menuBackdrop:not(.open) {
+    display: none !important;
+}
+
+html.tv-mode #sideMenu.open {
+    background: #101613 !important;
+    border-right: 1px solid rgba(184, 247, 200, 0.2) !important;
+    contain: layout paint style;
+}
+
+html.tv-mode #menuBackdrop.open {
+    background: rgba(0, 0, 0, 0.72) !important;
+}
+
+/* Exclusive TV Views scoped to .app (avoids full-document style invalidation) */
+html.tv-mode .app.tv-view-manual #subsourceCard,
+html.tv-mode .app.tv-view-prompt #subsourceCard,
+html.tv-mode .app.tv-view-prompt #manualUploadCard,
+html.tv-mode .app.tv-view-prompt .translate-card,
+html.tv-mode .app.tv-view-api #subsourceCard,
+html.tv-mode .app.tv-view-api #manualUploadCard,
+html.tv-mode .app.tv-view-api .translate-card,
+html.tv-mode .app.tv-view-api #tvStyleStrip {
     display: none !important;
 }
 
@@ -230,6 +245,7 @@ html.tv-mode .tv-inline-drawer {
     padding: 20px 24px;
     margin: 12px auto 16px;
     max-width: 720px;
+    contain: layout style;
 }
 
 html.tv-mode .tv-drawer-head {
@@ -328,22 +344,32 @@ html.tv-mode #subsourceRecentChips [title*="Delete" i] {
     display: none !important;
 }
 
-/* ZERO-SCROLL 5-CARD FIXED GRID (NO overflow-x layer, max 5 posters in GPU RAM!) */
+/* HORIZONTAL SWIPING MOVIE CARDS ROW (fixed geometry, zero reflow math in JS) */
 html.tv-mode #subsourceMovieResults.subsource-movie-grid {
-    display: grid !important;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    overflow-anchor: none !important;
     gap: 16px !important;
-    overflow: visible !important;
-    padding: 6px 2px 10px !important;
+    padding: 8px 4px 12px !important;
+    scroll-behavior: auto !important;
+    scrollbar-width: none;
+}
+
+html.tv-mode #subsourceMovieResults.subsource-movie-grid::-webkit-scrollbar {
+    display: none;
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
+    flex: 0 0 210px !important;
+    width: 210px !important;
+    min-width: 210px !important;
+    max-width: 210px !important;
     background: #131a16 !important;
     border: 2.5px solid rgba(255, 255, 255, 0.1) !important;
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 8px !important;
     transform: none !important;
     contain: layout paint style;
@@ -362,57 +388,52 @@ html.tv-mode #subsourceMovieResults .subsource-movie-card.tv-card-focused {
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card img {
     width: 100% !important;
-    height: 255px !important;
+    height: 260px !important;
     object-fit: cover !important;
-    border-radius: 6px !important;
+    border-radius: 8px !important;
     display: block;
     background: #0e1411;
     transform: none !important;
     filter: none !important;
 }
 
-/* 5-CARD PAGER BAR ("Previous 5" / "Load More (+5)") */
-.tv-movie-pager {
-    display: none;
-}
-
-html.tv-mode .tv-movie-pager:not([hidden]) {
+/* HORIZONTAL LOAD MORE CARD AT END OF ROW */
+html.tv-mode #subsourceMovieResults .tv-load-more-btn {
+    flex: 0 0 180px !important;
+    width: 180px !important;
+    min-width: 180px !important;
+    max-width: 180px !important;
+    min-height: 320px;
+    background: #131a16 !important;
+    border: 2px dashed rgba(184, 247, 200, 0.35) !important;
+    border-radius: 12px;
+    padding: 16px !important;
     display: flex !important;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    margin: 10px auto 4px;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px;
+    color: #b8f7c8 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    text-align: center;
+    cursor: pointer;
+    box-sizing: border-box;
+    contain: layout paint style;
 }
 
-html.tv-mode .tv-pager-info {
-    font-size: 12.5px;
-    font-weight: 600;
+html.tv-mode #subsourceMovieResults .tv-load-more-btn .tv-load-more-sub {
+    font-size: 12px;
+    font-weight: 500;
     color: #8fa397;
 }
 
-html.tv-mode .tv-pager-btn {
-    background: #131a16;
-    color: #d7e4dc;
-    border: 1.5px solid rgba(255, 255, 255, 0.14);
-    border-radius: 999px;
-    padding: 8px 18px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-html.tv-mode .tv-pager-btn.tv-pager-primary {
-    color: #b8f7c8;
-    border-color: rgba(184, 247, 200, 0.45);
-}
-
-html.tv-mode .tv-pager-btn:focus,
-html.tv-mode .tv-pager-btn:focus-visible {
-    background: #b8f7c8 !important;
-    color: #0b0f0d !important;
-    border-color: #b8f7c8 !important;
-    outline: 2.5px solid #ffffff !important;
-    outline-offset: 2px;
+html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus,
+html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus-visible {
+    background: #1c2c23 !important;
+    border: 2.5px solid #b8f7c8 !important;
+    outline: none !important;
+    transform: none !important;
 }
 
 /* CONTENT-VISIBILITY FOR LONG SUBTITLE RELEASE LISTS */
@@ -446,8 +467,8 @@ html.tv-mode #translateBtn.translate-btn {
     cursor: pointer;
 }
 
-html.tv-mode #translateBtn.translate-btn:focus-visible,
-html.tv-mode #translateBtn.translate-btn:focus {
+html.tv-mode #translateBtn.translate-btn:focus,
+html.tv-mode #translateBtn.translate-btn:focus-visible {
     background: #b8f7c8 !important;
     color: #0b0f0d !important;
     border-color: #b8f7c8 !important;
@@ -461,15 +482,15 @@ html.tv-mode #translateBtn.translate-btn:disabled {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* INSTANT ZERO-LAG MINT FOCUS RING FOR CONTROLS */
-html.tv-mode button:focus-visible,
+/* INSTANT ZERO-LAG MINT FOCUS RING FOR CONTROLS (no :hover fighting focus) */
 html.tv-mode button:focus,
+html.tv-mode button:focus-visible,
 html.tv-mode input:focus-visible,
 html.tv-mode textarea:focus-visible,
 html.tv-mode .subsource-sub-card:focus-within,
-html.tv-mode .tv-pill-btn:focus-visible,
-html.tv-mode .tv-style-chip:focus-visible,
-html.tv-mode .subsource-recent-chip:focus-visible {
+html.tv-mode .tv-pill-btn:focus,
+html.tv-mode .tv-style-chip:focus,
+html.tv-mode .subsource-recent-chip:focus {
     outline: 2.5px solid #b8f7c8 !important;
     outline-offset: 2px;
     border-color: #b8f7c8 !important;
