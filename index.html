@@ -35,7 +35,7 @@
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
         <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=3">
+    <link rel="stylesheet" href="./css/tv.css?v=4">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
@@ -163,7 +163,6 @@
     <!-- HEADER -->
     <header class="header">
         <div class="brand">
-            <img id="tvBrandLogo" class="tv-brand-logo" src="./assets/shitsub-logo.png" alt="ShitSub logo">
             <div class="tv-brand-text">
                 <div class="logo">ShitSub</div>
                 <div class="tagline">English SRT → Natural Kerala Malayalam</div>
@@ -212,33 +211,18 @@
     <nav id="tvQuickBar" class="tv-quick-bar" aria-label="TV quick controls" hidden>
         <button type="button" id="tvTabSearch" class="tv-pill-btn active">Search Subtitles</button>
         <button type="button" id="tvTabManual" class="tv-pill-btn">Manual SRT Upload</button>
-        <button type="button" id="tvPillStyle" class="tv-pill-btn">Style: 18+</button>
         <button type="button" id="tvPillPrompt" class="tv-pill-btn">Custom Prompt</button>
         <button type="button" id="tvPillApi" class="tv-pill-btn">Gemini API Key</button>
         <button type="button" id="tvPillMenu" class="tv-pill-btn">Menu</button>
     </nav>
 
-    <!-- TV INLINE STYLE DRAWER -->
-    <section id="tvStyleDrawer" class="card tv-inline-drawer" hidden>
-        <div class="tv-drawer-head">
-            <div class="section-title">Translation Style</div>
-            <button type="button" id="tvCloseStyleDrawer" class="subsource-mini-btn">Done</button>
-        </div>
-        <div class="preset-group" role="radiogroup" aria-label="TV translation style">
-            <button type="button" class="tv-drawer-preset" data-tv-preset="adult">
-                <span class="preset-name">18+</span>
-                <span class="preset-sub">Raw &amp; vulgar</span>
-            </button>
-            <button type="button" class="tv-drawer-preset" data-tv-preset="family">
-                <span class="preset-name">Family Friendly</span>
-                <span class="preset-sub">Clean &amp; not vulgar</span>
-            </button>
-            <button type="button" class="tv-drawer-preset" data-tv-preset="none">
-                <span class="preset-name">None</span>
-                <span class="preset-sub">Base rules only</span>
-            </button>
-        </div>
-    </section>
+    <!-- TV ALWAYS-VISIBLE INLINE STYLE STRIP -->
+    <div id="tvStyleStrip" class="tv-style-strip" role="radiogroup" aria-label="Translation style" hidden>
+        <span class="tv-style-label">Style</span>
+        <button type="button" class="tv-style-chip" data-tv-preset="adult">18+ Raw</button>
+        <button type="button" class="tv-style-chip" data-tv-preset="family">Family Friendly</button>
+        <button type="button" class="tv-style-chip" data-tv-preset="none">None</button>
+    </div>
 
     <!-- TV INLINE PROMPT DRAWER -->
     <section id="tvPromptDrawer" class="card tv-inline-drawer" hidden>
@@ -607,7 +591,7 @@
 <script src="./js/zip-reader.js?v=1"></script>
 <script src="./js/subsource.js?v=6"></script>
 <script src="./js/app.js?v=30"></script>
-<script src="./js/tv-ui.js?v=3"></script>
+<script src="./js/tv-ui.js?v=4"></script>
 
 </body>
 </html>
