@@ -1,6 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v2 - Broad TV Detection)
-   Activates on Android TV / Google TV / Leanback, widescreen non-touch Android, or ?tv=1
+   SHITSUB - Google TV Mode Controller (v3 - Fast & Clean)
    ========================================================= */
 
 (function () {
@@ -24,6 +23,18 @@
 
     function initTvMode() {
         document.body.classList.add("tv-mode");
+
+        // Stop & unload background video completely so TV GPU/RAM stays free
+        const bgVideo = document.getElementById("backgroundVideo");
+        if (bgVideo) {
+            try {
+                bgVideo.pause();
+                bgVideo.removeAttribute("src");
+                bgVideo.innerHTML = "";
+                bgVideo.load();
+                bgVideo.remove();
+            } catch (_) {}
+        }
 
         const quickBar = document.getElementById("tvQuickBar");
         const footerHints = document.getElementById("tvFooterHints");
@@ -72,11 +83,11 @@
         function refreshTvBadges() {
             const savedKey = (localStorage.getItem(CONFIG.STORAGE_KEYS.API_KEY) || "").trim();
             if (apiBadge) {
-                apiBadge.textContent = savedKey ? "API Key Saved" : "API Key Needed";
+                apiBadge.textContent = savedKey ? "API Ready" : "API Key Needed";
                 apiBadge.classList.toggle("ready", Boolean(savedKey));
             }
             if (pillApi) {
-                pillApi.textContent = savedKey ? "API Key: Ready" : "Gemini API Key";
+                pillApi.textContent = savedKey ? "API Key •" : "Gemini API Key";
             }
 
             const presetKey = typeof getPresetStorageKey === "function"
@@ -85,7 +96,7 @@
             const currentPreset = localStorage.getItem(presetKey) || "adult";
             const labelMap = {
                 adult: "18+",
-                family: "Family Friendly",
+                family: "Family",
                 none: "None"
             };
             if (pillStyle) {
