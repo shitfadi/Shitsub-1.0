@@ -34,7 +34,8 @@
     <title>ShitSub — Natural Kerala Malayalam SRT Subtitle Translator</title>
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
-    <link rel="stylesheet" href="./css/subsource.css?v=12">
+        <link rel="stylesheet" href="./css/subsource.css?v=12">
+    <link rel="stylesheet" href="./css/tv.css?v=1">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
@@ -162,8 +163,16 @@
     <!-- HEADER -->
     <header class="header">
         <div class="brand">
-            <div class="logo">ShitSub</div>
-            <div class="tagline">English SRT → Natural Kerala Malayalam</div>
+            <img id="tvBrandLogo" class="tv-brand-logo" src="./assets/shitsub-logo.png" alt="ShitSub logo">
+            <div class="tv-brand-text">
+                <div class="logo">ShitSub</div>
+                <div class="tagline">English SRT → Natural Kerala Malayalam</div>
+            </div>
+        </div>
+        <div id="tvHeaderMeta" class="tv-header-meta" aria-hidden="true">
+            <span id="tvApiBadge" class="tv-status-pill">API Key Needed</span>
+            <span class="tv-dpad-pill">D-PAD NAVIGATE</span>
+            <span class="tv-lang-pill">മലയാളം (Malayalam)</span>
         </div>
     </header>
 
@@ -198,6 +207,64 @@
                 </button>
             </div>
         </div>
+    </section>
+
+    <!-- TV QUICK ACTION BAR (SHOWN ONLY IN TV MODE) -->
+    <nav id="tvQuickBar" class="tv-quick-bar" aria-label="TV quick controls" hidden>
+        <button type="button" id="tvTabSearch" class="tv-pill-btn active">Search Subtitles</button>
+        <button type="button" id="tvTabManual" class="tv-pill-btn">Manual SRT Upload</button>
+        <button type="button" id="tvPillStyle" class="tv-pill-btn">Style: 18+</button>
+        <button type="button" id="tvPillPrompt" class="tv-pill-btn">Custom Prompt</button>
+        <button type="button" id="tvPillApi" class="tv-pill-btn">Gemini API Key</button>
+        <button type="button" id="tvPillMenu" class="tv-pill-btn">Menu</button>
+    </nav>
+
+    <!-- TV INLINE STYLE DRAWER -->
+    <section id="tvStyleDrawer" class="card tv-inline-drawer" hidden>
+        <div class="tv-drawer-head">
+            <div class="section-title">Translation Style</div>
+            <button type="button" id="tvCloseStyleDrawer" class="subsource-mini-btn">Done</button>
+        </div>
+        <div class="preset-group" role="radiogroup" aria-label="TV translation style">
+            <button type="button" class="tv-drawer-preset" data-tv-preset="adult">
+                <span class="preset-name">18+</span>
+                <span class="preset-sub">Raw &amp; vulgar</span>
+            </button>
+            <button type="button" class="tv-drawer-preset" data-tv-preset="family">
+                <span class="preset-name">Family Friendly</span>
+                <span class="preset-sub">Clean &amp; not vulgar</span>
+            </button>
+            <button type="button" class="tv-drawer-preset" data-tv-preset="none">
+                <span class="preset-name">None</span>
+                <span class="preset-sub">Base rules only</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- TV INLINE PROMPT DRAWER -->
+    <section id="tvPromptDrawer" class="card tv-inline-drawer" hidden>
+        <div class="tv-drawer-head">
+            <div class="section-title">Custom Prompt</div>
+            <button type="button" id="tvClosePromptDrawer" class="subsource-mini-btn">Done</button>
+        </div>
+        <label for="tvCustomPromptInput">Your Extra Instructions</label>
+        <textarea id="tvCustomPromptInput" placeholder="Optional: add your own instructions, for example character names and their Malayalam spelling..."></textarea>
+        <div class="api-actions">
+            <button type="button" id="tvSavePromptBtn" class="subsource-mini-btn primary-pill">Save Prompt</button>
+        </div>
+    </section>
+
+    <!-- TV INLINE API KEY DRAWER -->
+    <section id="tvApiDrawer" class="card tv-inline-drawer" hidden>
+        <div class="tv-drawer-head">
+            <div class="section-title">Gemini API Key</div>
+            <button type="button" id="tvCloseApiDrawer" class="subsource-mini-btn">Done</button>
+        </div>
+        <div class="api-input-row">
+            <input id="tvApiKeyInput" type="password" placeholder="Paste your Gemini API key (AIza...)" autocomplete="off" spellcheck="false">
+            <button type="button" id="tvSaveApiKeyBtn" class="subsource-mini-btn primary-pill api-save-pill">Save</button>
+        </div>
+        <div id="tvApiKeyMsg" class="prompt-info">Saved locally on this device.</div>
     </section>
 
     <!-- SUBTITLE SOURCE MODE -->
@@ -506,9 +573,14 @@
 
     <!-- FOOTER -->
     <footer class="footer">
-        ShitSub • English SRT → Colloquial Kerala Malayalam
-        <br>
-        Created by Fadi
+        <div id="tvFooterHints" class="tv-footer-hints" hidden>
+            ← Back: Exit · ↑↓←→: Navigate · Select: Choose Title · English SRT → Natural Kerala Malayalam
+        </div>
+        <span class="footer-credit">
+            ShitSub • English SRT → Colloquial Kerala Malayalam
+            <br>
+            Created by Fadi
+        </span>
     </footer>
 
 </div>
@@ -534,8 +606,9 @@
 <script src="./js/translator.js"></script>
 <script src="./js/presets.js?v=2"></script>
 <script src="./js/zip-reader.js?v=1"></script>
-<script src="./js/subsource.js?v=8"></script>
+<script src="./js/subsource.js?v=6"></script>
 <script src="./js/app.js?v=30"></script>
+<script src="./js/tv-ui.js?v=1"></script>
 
 </body>
 </html>
