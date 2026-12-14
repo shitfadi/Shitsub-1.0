@@ -1,44 +1,17 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v4 - Polished & Safe Back)
+   SHITSUB - Google TV Mode Controller (v6 - Smooth Cards & Clean Recent)
    ========================================================= */
 
 (function () {
-    function isGoogleTvEnvironment() {
-        const ua = String(navigator.userAgent || "");
-        const params = new URLSearchParams(window.location.search);
-        if (params.get("tv") === "1") return true;
-        if (typeof window.AndroidTV !== "undefined") return true;
-        if (/Android TV|GoogleTV|BRAVIA|AFT|MiTV|Shield|Leanback|SmartTV|TV/i.test(ua)) return true;
-
-        const isAndroid = /Android/i.test(ua);
-        const noTouch = !navigator.maxTouchPoints || navigator.maxTouchPoints === 0;
-        const coarsePointer = window.matchMedia ? window.matchMedia("(pointer: coarse)").matches : false;
-        const wideLandscape = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
-        return isAndroid && wideLandscape && (noTouch || !coarsePointer);
-    }
-
-    if (!isGoogleTvEnvironment()) {
+    if (!document.documentElement.classList.contains("tv-mode")) {
         return;
     }
 
     function initTvMode() {
         document.body.classList.add("tv-mode");
 
-        // Stop & unload background video completely so TV GPU/RAM stays free
-        const bgVideo = document.getElementById("backgroundVideo");
-        if (bgVideo) {
-            try {
-                bgVideo.pause();
-                bgVideo.removeAttribute("src");
-                bgVideo.innerHTML = "";
-                bgVideo.load();
-                bgVideo.remove();
-            } catch (_) {}
-        }
-
         const quickBar = document.getElementById("tvQuickBar");
         const styleStrip = document.getElementById("tvStyleStrip");
-        const footerHints = document.getElementById("tvFooterHints");
         const tabSearch = document.getElementById("tvTabSearch");
         const tabManual = document.getElementById("tvTabManual");
         const pillPrompt = document.getElementById("tvPillPrompt");
@@ -57,15 +30,53 @@
         const saveApiBtnTv = document.getElementById("tvSaveApiKeyBtn");
         const apiMsgTv = document.getElementById("tvApiKeyMsg");
         const apiBadge = document.getElementById("tvApiBadge");
+        const apiBadgeText = document.getElementById("tvApiBadgeText");
 
         const sideMenu = document.getElementById("sideMenu");
         const menuCloseBtn = document.getElementById("menuCloseBtn");
+        const recentChipsContainer = document.getElementById("subsourceRecentChips");
 
+        let currentView = "search";
         let overlayHistoryPushed = false;
 
         if (quickBar) quickBar.hidden = false;
         if (styleStrip) styleStrip.hidden = false;
-        if (footerHints) footerHints.hidden = false;
+
+        // Clean recent search chips for TV remote: remove/disable the 'x' delete buttons
+        // so D-pad focus lands directly on the movie name and Select searches it immediately.
+        function sanitizeRecentChipsForTv() {
+            if (!recentChipsContainer) return;
+            const buttons = recentChipsContainer.querySelectorAll("button, span, a");
+            buttons.forEach((el) => {
+                const text = (el.textContent || "").trim();
+                const aria = (el.getAttribute("aria-label") || "").toLowerCase();
+                const title = (el.getAttribute("title") || "").toLowerCase();
+                const isDeleteBtn =
+                    text === "×" ||
+                    text === "x" ||
+                    text === "X" ||
+                    text === "✕" ||
+                    text === "✖" ||
+                    aria.includes("remove") ||
+                    aria.includes("delete") ||
+                    title.includes("remove") ||
+                    title.includes("delete") ||
+                    el.classList.contains("subsource-recent-remove") ||
+                    el.classList.contains("subsource-recent-delete");
+
+                if (isDeleteBtn) {
+                    el.style.display = "none";
+                    el.setAttribute("tabindex", "-1");
+                    el.setAttribute("aria-hidden", "true");
+                }
+            });
+        }
+
+        if (recentChipsContainer) {
+            sanitizeRecentChipsForTv();
+            const recentObserver = new MutationObserver(sanitizeRecentChipsForTv);
+            recentObserver.observe(recentChipsContainer, { childList: true, subtree: true });
+        }
 
         function isSideMenuOpen() {
             if (!sideMenu) return false;
@@ -95,28 +106,53 @@
             }
         }
 
-        function hideAllDrawers() {
-            if (promptDrawer) promptDrawer.hidden = true;
-            if (apiDrawer) apiDrawer.hidden = true;
-        }
+        function setActiveView(view) {
+            currentView = view;
+            document.documentElement.classList.remove(
+                "tv-view-search",
+                "tv-view-manual",
+                "tv-view-prompt",
+                "tv-view-api"
+            );
+            document.documentElement.classList.add("tv-view-" + view);
 
-        function toggleDrawer(targetDrawer) {
-            if (!targetDrawer) return;
-            const willOpen = targetDrawer.hidden;
-            hideAllDrawers();
-            targetDrawer.hidden = !willOpen;
-            if (!targetDrawer.hidden) {
+            if (promptDrawer) promptDrawer.hidden = view !== "prompt";
+            if (apiDrawer) apiDrawer.hidden = view !== "api";
+
+            [tabSearch, tabManual, pillPrompt, pillApi].forEach((el) => {
+                if (el) el.classList.remove("active");
+            });
+
+            if (view === "search") {
+                if (typeof switchSourceMode === "function") switchSourceMode("search");
+                if (tabSearch) tabSearch.classList.add("active");
+            } else if (view === "manual") {
+                if (typeof switchSourceMode === "function") switchSourceMode("manual");
+                if (tabManual) tabManual.classList.add("active");
+            } else if (view === "prompt") {
+                if (pillPrompt) pillPrompt.classList.add("active");
                 pushOverlayHistory();
-                const focusable = targetDrawer.querySelector("button, input, textarea");
-                if (focusable) focusable.focus();
+                if (promptInput) {
+                    promptInput.value = localStorage.getItem(getCustomPromptKey()) || "";
+                    promptInput.focus();
+                }
+            } else if (view === "api") {
+                if (pillApi) pillApi.classList.add("active");
+                pushOverlayHistory();
+                if (apiInputTv) {
+                    apiInputTv.value = localStorage.getItem(CONFIG.STORAGE_KEYS.API_KEY) || "";
+                    apiInputTv.focus();
+                }
             }
         }
 
         function refreshTvBadges() {
             const savedKey = (localStorage.getItem(CONFIG.STORAGE_KEYS.API_KEY) || "").trim();
             if (apiBadge) {
-                apiBadge.textContent = savedKey ? "API Ready" : "API Key Needed";
                 apiBadge.classList.toggle("ready", Boolean(savedKey));
+            }
+            if (apiBadgeText) {
+                apiBadgeText.textContent = savedKey ? "Connected" : "Not Connected";
             }
             if (pillApi) {
                 pillApi.textContent = savedKey ? "API Key •" : "Gemini API Key";
@@ -140,44 +176,27 @@
         }
 
         if (tabSearch) {
-            tabSearch.addEventListener("click", () => {
-                hideAllDrawers();
-                if (typeof switchSourceMode === "function") switchSourceMode("search");
-                tabSearch.classList.add("active");
-                if (tabManual) tabManual.classList.remove("active");
-            });
+            tabSearch.addEventListener("click", () => setActiveView("search"));
         }
 
         if (tabManual) {
-            tabManual.addEventListener("click", () => {
-                hideAllDrawers();
-                if (typeof switchSourceMode === "function") switchSourceMode("manual");
-                tabManual.classList.add("active");
-                if (tabSearch) tabSearch.classList.remove("active");
-            });
+            tabManual.addEventListener("click", () => setActiveView("manual"));
         }
 
         if (pillPrompt) {
             pillPrompt.addEventListener("click", () => {
-                if (promptInput) {
-                    promptInput.value = localStorage.getItem(getCustomPromptKey()) || "";
-                }
-                toggleDrawer(promptDrawer);
+                setActiveView(currentView === "prompt" ? "search" : "prompt");
             });
         }
 
         if (pillApi) {
             pillApi.addEventListener("click", () => {
-                if (apiInputTv) {
-                    apiInputTv.value = localStorage.getItem(CONFIG.STORAGE_KEYS.API_KEY) || "";
-                }
-                toggleDrawer(apiDrawer);
+                setActiveView(currentView === "api" ? "search" : "api");
             });
         }
 
         if (pillMenu) {
             pillMenu.addEventListener("click", () => {
-                hideAllDrawers();
                 pushOverlayHistory();
                 if (typeof openMenu === "function") openMenu();
                 setTimeout(() => {
@@ -187,10 +206,10 @@
             });
         }
 
-        if (closePromptBtn) closePromptBtn.addEventListener("click", () => { promptDrawer.hidden = true; });
-        if (closeApiBtn) closeApiBtn.addEventListener("click", () => { apiDrawer.hidden = true; });
+        if (closePromptBtn) closePromptBtn.addEventListener("click", () => setActiveView("search"));
+        if (closeApiBtn) closeApiBtn.addEventListener("click", () => setActiveView("search"));
 
-        // Always-visible Style chips
+        // Always-visible Style chips (hidden only in API Key view via CSS)
         document.querySelectorAll(".tv-style-chip").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const chosen = btn.dataset.tvPreset;
@@ -209,7 +228,7 @@
                 if (mainPromptBox) mainPromptBox.value = cleaned;
                 if (typeof syncCustomPromptStatus === "function") syncCustomPromptStatus();
                 refreshTvBadges();
-                if (promptDrawer) promptDrawer.hidden = true;
+                setActiveView("search");
             });
         }
 
@@ -226,21 +245,19 @@
                 if (typeof loadSavedApiKey === "function") loadSavedApiKey();
                 if (apiMsgTv) apiMsgTv.textContent = "API key saved on this TV.";
                 refreshTvBadges();
-                if (apiDrawer) apiDrawer.hidden = true;
+                setActiveView("search");
             });
         }
 
-        // Intercept Android TV Back via popstate (prevents app from closing when Menu or Drawer is open)
+        // Intercept Android TV Back via popstate (closes Menu or returns from API/Prompt to Search)
         window.addEventListener("popstate", () => {
             overlayHistoryPushed = false;
             if (closeSideMenuSafely()) return;
-            const openDrawer = [promptDrawer, apiDrawer].find((d) => d && !d.hidden);
-            if (openDrawer) {
-                openDrawer.hidden = true;
+            if (currentView === "prompt" || currentView === "api") {
+                setActiveView("search");
             }
         });
 
-        // Also intercept Back / Escape keydown directly
         document.addEventListener("keydown", (e) => {
             const isBack = e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack" || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009;
             if (!isBack) return;
@@ -250,14 +267,14 @@
                 e.stopPropagation();
                 return;
             }
-            const openDrawer = [promptDrawer, apiDrawer].find((d) => d && !d.hidden);
-            if (openDrawer) {
-                openDrawer.hidden = true;
+            if (currentView === "prompt" || currentView === "api") {
+                setActiveView("search");
                 e.preventDefault();
                 e.stopPropagation();
             }
         });
 
+        setActiveView("search");
         refreshTvBadges();
     }
 
