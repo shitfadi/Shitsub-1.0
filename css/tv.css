@@ -1,0 +1,279 @@
+/* =========================================================
+   SHITSUB - Google TV Mode Stylesheet (Scoped to body.tv-mode)
+   ========================================================= */
+
+body.tv-mode {
+    background:
+        radial-gradient(circle at 18% 12%, rgba(184, 247, 200, 0.11), transparent 42%),
+        radial-gradient(circle at 82% 85%, rgba(61, 220, 132, 0.07), transparent 45%),
+        #0b0f0d;
+    color: #f1f5f9;
+    overflow-x: hidden;
+}
+
+body.tv-mode .background-video,
+body.tv-mode .video-overlay,
+body.tv-mode .source-mode-card,
+body.tv-mode .style-card,
+body.tv-mode #customPromptCard,
+body.tv-mode #geminiApiCard,
+body.tv-mode .menu-btn,
+body.tv-mode .footer-credit {
+    display: none !important;
+}
+
+body.tv-mode .app {
+    max-width: 1360px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 28px 48px 36px;
+    box-sizing: border-box;
+}
+
+/* Header */
+body.tv-mode .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 18px;
+}
+
+body.tv-mode .brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.tv-brand-logo {
+    display: none;
+}
+
+body.tv-mode .tv-brand-logo {
+    display: block;
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    border-radius: 14px;
+    background: rgba(18, 24, 21, 0.92);
+    border: 1px solid rgba(184, 247, 200, 0.22);
+    padding: 6px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+body.tv-mode .logo {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    line-height: 1.1;
+}
+
+body.tv-mode .tagline {
+    font-size: 15px;
+    color: #9fb0a6;
+    margin-top: 3px;
+}
+
+.tv-header-meta {
+    display: none;
+}
+
+body.tv-mode .tv-header-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+body.tv-mode .tv-status-pill,
+body.tv-mode .tv-dpad-pill,
+body.tv-mode .tv-lang-pill {
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    background: rgba(18, 24, 21, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #d7e2dc;
+}
+
+body.tv-mode .tv-status-pill.ready {
+    color: #b8f7c8;
+    border-color: rgba(184, 247, 200, 0.35);
+}
+
+/* Quick Pill Bar */
+body.tv-mode .tv-quick-bar {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    margin: 0 auto 22px;
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 999px;
+    background: rgba(16, 22, 19, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+body.tv-mode .tv-pill-btn {
+    background: transparent;
+    color: #cfd8d3;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+body.tv-mode .tv-pill-btn.active {
+    background: rgba(184, 247, 200, 0.16);
+    color: #ffffff;
+    border-color: rgba(184, 247, 200, 0.35);
+}
+
+/* Inline Drawers */
+body.tv-mode .tv-inline-drawer {
+    background: rgba(16, 22, 19, 0.96);
+    border: 1px solid rgba(184, 247, 200, 0.25);
+    border-radius: 18px;
+    padding: 18px 22px;
+    margin-bottom: 20px;
+}
+
+body.tv-mode .tv-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+body.tv-mode .tv-drawer-preset {
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: rgba(24, 32, 28, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f1f5f9;
+    cursor: pointer;
+}
+
+body.tv-mode .tv-drawer-preset.active {
+    border-color: #b8f7c8;
+    background: rgba(184, 247, 200, 0.14);
+}
+
+/* Search Section & Horizontal Poster Row */
+body.tv-mode #subsourceCard,
+body.tv-mode #manualUploadCard,
+body.tv-mode .translate-card,
+body.tv-mode #statusCard,
+body.tv-mode #resultCard {
+    background: rgba(15, 21, 18, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    padding: 22px 26px;
+    margin-bottom: 20px;
+}
+
+body.tv-mode .subsource-search-section {
+    max-width: 780px;
+    margin: 0 auto 14px;
+}
+
+body.tv-mode .subsource-search-capsule {
+    min-height: 58px;
+    border-radius: 999px;
+    padding: 6px 8px 6px 18px;
+    background: rgba(22, 30, 26, 0.96);
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+}
+
+body.tv-mode #subsourceQuery {
+    font-size: 18px;
+    color: #ffffff;
+}
+
+body.tv-mode .subsource-search-submit {
+    border-radius: 999px;
+    padding: 12px 24px;
+    font-size: 16px;
+    font-weight: 700;
+    background: #b8f7c8;
+    color: #0b0f0d;
+    border: none;
+}
+
+body.tv-mode .subsource-recent-row {
+    justify-content: center;
+    margin-top: 12px;
+}
+
+body.tv-mode .subsource-recent-chip {
+    font-size: 14px;
+    padding: 6px 14px;
+    border-radius: 999px;
+}
+
+/* Horizontal 5-card TV row */
+body.tv-mode #subsourceMovieResults.subsource-movie-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    gap: 18px !important;
+    padding: 12px 6px 18px !important;
+    scroll-behavior: smooth;
+}
+
+body.tv-mode #subsourceMovieResults .subsource-movie-card {
+    flex: 0 0 calc((100% - 72px) / 5) !important;
+    min-width: 210px !important;
+    max-width: 260px !important;
+    background: rgba(20, 27, 23, 0.95);
+    border: 1.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 12px !important;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+/* Strong Mint D-Pad Focus Ring */
+body.tv-mode button:focus-visible,
+body.tv-mode input:focus-visible,
+body.tv-mode textarea:focus-visible,
+body.tv-mode .subsource-movie-card:focus-visible,
+body.tv-mode .subsource-sub-card:focus-within,
+body.tv-mode .tv-pill-btn:focus-visible,
+body.tv-mode .tv-drawer-preset:focus-visible,
+body.tv-mode .subsource-recent-chip:focus-visible {
+    outline: none !important;
+    border-color: #b8f7c8 !important;
+    box-shadow: 0 0 0 3px rgba(184, 247, 200, 0.85), 0 0 24px rgba(184, 247, 200, 0.35) !important;
+    transform: scale(1.03);
+    z-index: 5;
+}
+
+/* Footer Hints */
+.tv-footer-hints {
+    display: none;
+}
+
+body.tv-mode .tv-footer-hints {
+    display: block;
+    text-align: center;
+    font-size: 14px;
+    color: #94a69c;
+    letter-spacing: 0.01em;
+}
