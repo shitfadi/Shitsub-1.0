@@ -66,29 +66,9 @@
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=10">
-    <script>
-    (function () {
-        function loadTurnstile() {
-            if (window.__shitsubTurnstileLoaded) return;
-            window.__shitsubTurnstileLoaded = true;
-            var s = document.createElement("script");
-            s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
-            s.async = true;
-            s.defer = true;
-            document.head.appendChild(s);
-        }
-        window.__loadShitsubTurnstile = loadTurnstile;
-        if (!document.documentElement.classList.contains("tv-mode")) {
-            loadTurnstile();
-        } else {
-            // On low-end TV chips, defer Turnstile until after UI is interactive (or on first search focus)
-            window.addEventListener("load", function () {
-                setTimeout(loadTurnstile, 3200);
-            });
-        }
-    })();
-    </script>
+    <link rel="stylesheet" href="./css/tv.css?v=11">
+    <link rel="preconnect" href="https://challenges.cloudflare.com">
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
     <script type="application/ld+json">
@@ -449,11 +429,6 @@
 
         <!-- Step 2: Movie / Series Poster Results -->
         <div id="subsourceMovieResults" class="subsource-movie-grid" hidden></div>
-        <div id="tvMoviePager" class="tv-movie-pager" hidden>
-            <button type="button" id="tvPrevPageBtn" class="tv-pager-btn" hidden>← Previous 5</button>
-            <span id="tvPagerInfo" class="tv-pager-info"></span>
-            <button type="button" id="tvLoadMoreBtn" class="tv-pager-btn tv-pager-primary" hidden>Load More (+5) →</button>
-        </div>
 
         <!-- Step 3 & 4: Selected Title, Episode Inputs (TV only) & English Subtitles -->
         <div id="subsourceSelectionArea" hidden>
@@ -677,7 +652,7 @@
 <script src="./js/zip-reader.js?v=1"></script>
 <script src="./js/subsource.js?v=6"></script>
 <script src="./js/app.js?v=30"></script>
-<script src="./js/tv-ui.js?v=10"></script>
+<script src="./js/tv-ui.js?v=11"></script>
 
 </body>
 </html>
