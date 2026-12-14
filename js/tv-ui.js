@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v3 - Fast & Clean)
+   SHITSUB - Google TV Mode Controller (v4 - Polished & Safe Back)
    ========================================================= */
 
 (function () {
@@ -37,19 +37,17 @@
         }
 
         const quickBar = document.getElementById("tvQuickBar");
+        const styleStrip = document.getElementById("tvStyleStrip");
         const footerHints = document.getElementById("tvFooterHints");
         const tabSearch = document.getElementById("tvTabSearch");
         const tabManual = document.getElementById("tvTabManual");
-        const pillStyle = document.getElementById("tvPillStyle");
         const pillPrompt = document.getElementById("tvPillPrompt");
         const pillApi = document.getElementById("tvPillApi");
         const pillMenu = document.getElementById("tvPillMenu");
 
-        const styleDrawer = document.getElementById("tvStyleDrawer");
         const promptDrawer = document.getElementById("tvPromptDrawer");
         const apiDrawer = document.getElementById("tvApiDrawer");
 
-        const closeStyleBtn = document.getElementById("tvCloseStyleDrawer");
         const closePromptBtn = document.getElementById("tvClosePromptDrawer");
         const closeApiBtn = document.getElementById("tvCloseApiDrawer");
 
@@ -60,11 +58,44 @@
         const apiMsgTv = document.getElementById("tvApiKeyMsg");
         const apiBadge = document.getElementById("tvApiBadge");
 
+        const sideMenu = document.getElementById("sideMenu");
+        const menuCloseBtn = document.getElementById("menuCloseBtn");
+
+        let overlayHistoryPushed = false;
+
         if (quickBar) quickBar.hidden = false;
+        if (styleStrip) styleStrip.hidden = false;
         if (footerHints) footerHints.hidden = false;
 
+        function isSideMenuOpen() {
+            if (!sideMenu) return false;
+            return sideMenu.classList.contains("open") || sideMenu.getAttribute("aria-hidden") === "false";
+        }
+
+        function closeSideMenuSafely() {
+            if (!isSideMenuOpen()) return false;
+            if (typeof closeMenu === "function") {
+                closeMenu();
+            } else if (menuCloseBtn) {
+                menuCloseBtn.click();
+            } else if (sideMenu) {
+                sideMenu.classList.remove("open");
+                sideMenu.setAttribute("aria-hidden", "true");
+            }
+            if (pillMenu) pillMenu.focus();
+            return true;
+        }
+
+        function pushOverlayHistory() {
+            if (!overlayHistoryPushed) {
+                try {
+                    history.pushState({ tvOverlay: true }, "");
+                    overlayHistoryPushed = true;
+                } catch (_) {}
+            }
+        }
+
         function hideAllDrawers() {
-            if (styleDrawer) styleDrawer.hidden = true;
             if (promptDrawer) promptDrawer.hidden = true;
             if (apiDrawer) apiDrawer.hidden = true;
         }
@@ -75,6 +106,7 @@
             hideAllDrawers();
             targetDrawer.hidden = !willOpen;
             if (!targetDrawer.hidden) {
+                pushOverlayHistory();
                 const focusable = targetDrawer.querySelector("button, input, textarea");
                 if (focusable) focusable.focus();
             }
@@ -94,16 +126,11 @@
                 ? getPresetStorageKey()
                 : "shitsub_style_preset_malayalam";
             const currentPreset = localStorage.getItem(presetKey) || "adult";
-            const labelMap = {
-                adult: "18+",
-                family: "Family",
-                none: "None"
-            };
-            if (pillStyle) {
-                pillStyle.textContent = `Style: ${labelMap[currentPreset] || "18+"}`;
-            }
-            document.querySelectorAll(".tv-drawer-preset").forEach((btn) => {
-                btn.classList.toggle("active", btn.dataset.tvPreset === currentPreset);
+
+            document.querySelectorAll(".tv-style-chip").forEach((btn) => {
+                const isActive = btn.dataset.tvPreset === currentPreset;
+                btn.classList.toggle("active", isActive);
+                btn.setAttribute("aria-checked", isActive ? "true" : "false");
             });
 
             const promptVal = (localStorage.getItem(getCustomPromptKey()) || "").trim();
@@ -130,13 +157,6 @@
             });
         }
 
-        if (pillStyle) {
-            pillStyle.addEventListener("click", () => {
-                refreshTvBadges();
-                toggleDrawer(styleDrawer);
-            });
-        }
-
         if (pillPrompt) {
             pillPrompt.addEventListener("click", () => {
                 if (promptInput) {
@@ -158,22 +178,26 @@
         if (pillMenu) {
             pillMenu.addEventListener("click", () => {
                 hideAllDrawers();
+                pushOverlayHistory();
                 if (typeof openMenu === "function") openMenu();
+                setTimeout(() => {
+                    const firstMenuBtn = sideMenu && sideMenu.querySelector("#reloadBtn, #menuCloseBtn, button");
+                    if (firstMenuBtn) firstMenuBtn.focus();
+                }, 40);
             });
         }
 
-        if (closeStyleBtn) closeStyleBtn.addEventListener("click", () => { styleDrawer.hidden = true; });
         if (closePromptBtn) closePromptBtn.addEventListener("click", () => { promptDrawer.hidden = true; });
         if (closeApiBtn) closeApiBtn.addEventListener("click", () => { apiDrawer.hidden = true; });
 
-        document.querySelectorAll(".tv-drawer-preset").forEach((btn) => {
+        // Always-visible Style chips
+        document.querySelectorAll(".tv-style-chip").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const chosen = btn.dataset.tvPreset;
                 if (typeof selectPreset === "function") {
                     selectPreset(chosen, true);
                 }
                 refreshTvBadges();
-                if (styleDrawer) styleDrawer.hidden = true;
             });
         });
 
@@ -206,13 +230,31 @@
             });
         }
 
+        // Intercept Android TV Back via popstate (prevents app from closing when Menu or Drawer is open)
+        window.addEventListener("popstate", () => {
+            overlayHistoryPushed = false;
+            if (closeSideMenuSafely()) return;
+            const openDrawer = [promptDrawer, apiDrawer].find((d) => d && !d.hidden);
+            if (openDrawer) {
+                openDrawer.hidden = true;
+            }
+        });
+
+        // Also intercept Back / Escape keydown directly
         document.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" || e.keyCode === 4) {
-                const openDrawer = [styleDrawer, promptDrawer, apiDrawer].find((d) => d && !d.hidden);
-                if (openDrawer) {
-                    openDrawer.hidden = true;
-                    e.preventDefault();
-                }
+            const isBack = e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack" || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009;
+            if (!isBack) return;
+
+            if (closeSideMenuSafely()) {
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+            const openDrawer = [promptDrawer, apiDrawer].find((d) => d && !d.hidden);
+            if (openDrawer) {
+                openDrawer.hidden = true;
+                e.preventDefault();
+                e.stopPropagation();
             }
         });
 
