@@ -1,16 +1,23 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (Scoped to body.tv-mode)
+   SHITSUB - Google TV Mode Stylesheet (v3 - Clean & Zero-Lag)
+   Scoped strictly to body.tv-mode so phone/web stays untouched
    ========================================================= */
 
 body.tv-mode {
-    background:
-        radial-gradient(circle at 18% 12%, rgba(184, 247, 200, 0.11), transparent 42%),
-        radial-gradient(circle at 82% 85%, rgba(61, 220, 132, 0.07), transparent 45%),
-        #0b0f0d;
+    background: #0b0f0d !important;
     color: #f1f5f9;
     overflow-x: hidden;
 }
 
+/* Kill heavy backdrop-filter / blur / shadows from mobile style.css for zero TV lag */
+body.tv-mode *,
+body.tv-mode *::before,
+body.tv-mode *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Hide mobile-only & unwanted elements on TV */
 body.tv-mode .background-video,
 body.tv-mode .video-overlay,
 body.tv-mode .source-mode-card,
@@ -18,62 +25,81 @@ body.tv-mode .style-card,
 body.tv-mode #customPromptCard,
 body.tv-mode #geminiApiCard,
 body.tv-mode .menu-btn,
-body.tv-mode .footer-credit {
+body.tv-mode .footer-credit,
+body.tv-mode .subsource-card-head,
+body.tv-mode .subsource-search-section > label,
+body.tv-mode .menu-item[href*="ShitSub.apk"],
+body.tv-mode .menu-note {
     display: none !important;
 }
 
 body.tv-mode .app {
-    max-width: 1360px;
+    max-width: 1280px;
     width: 100%;
     margin: 0 auto;
-    padding: 28px 48px 36px;
+    padding: 20px 44px 24px;
     box-sizing: border-box;
 }
 
-/* Header */
+/* HEADER: Side-by-side logo + title on left, minimal status on right */
 body.tv-mode .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    margin-bottom: 18px;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    text-align: left !important;
+    gap: 16px;
+    margin-bottom: 14px;
+    padding: 0;
 }
 
 body.tv-mode .brand {
-    display: flex;
-    align-items: center;
-    gap: 16px;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    gap: 14px;
+    margin: 0;
 }
 
 .tv-brand-logo {
     display: none;
 }
 
+/* Clean borderless logo (no APK box around it) */
 body.tv-mode .tv-brand-logo {
     display: block;
-    width: 56px;
-    height: 56px;
+    width: 44px;
+    height: 44px;
     object-fit: contain;
-    border-radius: 14px;
-    background: rgba(18, 24, 21, 0.92);
-    border: 1px solid rgba(184, 247, 200, 0.22);
-    padding: 6px;
-    box-sizing: border-box;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
     flex-shrink: 0;
 }
 
+body.tv-mode .tv-brand-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+}
+
 body.tv-mode .logo {
-    font-size: 30px;
+    font-size: 26px;
     font-weight: 800;
     letter-spacing: -0.02em;
     color: #ffffff;
-    line-height: 1.1;
+    line-height: 1.05;
+    margin: 0;
 }
 
 body.tv-mode .tagline {
-    font-size: 15px;
-    color: #9fb0a6;
-    margin-top: 3px;
+    font-size: 13px;
+    color: #93a69b;
+    margin-top: 2px;
 }
 
 .tv-header-meta {
@@ -83,20 +109,19 @@ body.tv-mode .tagline {
 body.tv-mode .tv-header-meta {
     display: flex;
     align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 10px;
+    flex-shrink: 0;
 }
 
 body.tv-mode .tv-status-pill,
-body.tv-mode .tv-dpad-pill,
 body.tv-mode .tv-lang-pill {
-    padding: 8px 14px;
+    padding: 6px 12px;
     border-radius: 999px;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
-    background: rgba(18, 24, 21, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #d7e2dc;
+    background: #141b17;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #cfdcd5;
 }
 
 body.tv-mode .tv-status-pill.ready {
@@ -104,32 +129,33 @@ body.tv-mode .tv-status-pill.ready {
     border-color: rgba(184, 247, 200, 0.35);
 }
 
-/* Quick Pill Bar */
+/* SINGLE-ROW PILL BAR (never wraps onto 2 lines) */
 body.tv-mode .tv-quick-bar {
     display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
     align-items: center;
     justify-content: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 10px 14px;
-    margin: 0 auto 22px;
+    gap: 6px;
+    padding: 6px 10px;
+    margin: 0 auto 18px;
     width: fit-content;
     max-width: 100%;
     border-radius: 999px;
-    background: rgba(16, 22, 19, 0.94);
+    background: #131a16;
     border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 body.tv-mode .tv-pill-btn {
     background: transparent;
-    color: #cfd8d3;
-    border: 1px solid transparent;
+    color: #cbd5d0;
+    border: 1.5px solid transparent;
     border-radius: 999px;
-    padding: 10px 18px;
-    font-size: 15px;
+    padding: 7px 14px;
+    font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
-    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
 
 body.tv-mode .tv-pill-btn.active {
@@ -138,33 +164,33 @@ body.tv-mode .tv-pill-btn.active {
     border-color: rgba(184, 247, 200, 0.35);
 }
 
-/* Inline Drawers */
+/* INLINE DRAWERS */
 body.tv-mode .tv-inline-drawer {
-    background: rgba(16, 22, 19, 0.96);
-    border: 1px solid rgba(184, 247, 200, 0.25);
-    border-radius: 18px;
-    padding: 18px 22px;
-    margin-bottom: 20px;
+    background: #131a16 !important;
+    border: 1px solid rgba(184, 247, 200, 0.28) !important;
+    border-radius: 16px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
 }
 
 body.tv-mode .tv-drawer-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 body.tv-mode .tv-drawer-preset {
     flex: 1;
-    min-width: 180px;
+    min-width: 160px;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
-    padding: 14px 16px;
-    border-radius: 14px;
-    background: rgba(24, 32, 28, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    gap: 3px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #1b241f;
+    border: 1.5px solid rgba(255, 255, 255, 0.12);
     color: #f1f5f9;
     cursor: pointer;
 }
@@ -174,41 +200,57 @@ body.tv-mode .tv-drawer-preset.active {
     background: rgba(184, 247, 200, 0.14);
 }
 
-/* Search Section & Horizontal Poster Row */
-body.tv-mode #subsourceCard,
+/* SEARCH AREA: Clean frameless look like the reference */
+body.tv-mode #subsourceCard {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin-bottom: 16px;
+}
+
 body.tv-mode #manualUploadCard,
-body.tv-mode .translate-card,
 body.tv-mode #statusCard,
 body.tv-mode #resultCard {
-    background: rgba(15, 21, 18, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 20px;
-    padding: 22px 26px;
-    margin-bottom: 20px;
+    background: #131a16 !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 18px;
+    padding: 18px 22px;
+    margin-bottom: 16px;
+}
+
+body.tv-mode .translate-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 12px auto 16px;
+    max-width: 420px;
 }
 
 body.tv-mode .subsource-search-section {
-    max-width: 780px;
+    max-width: 680px;
     margin: 0 auto 14px;
 }
 
 body.tv-mode .subsource-search-capsule {
-    min-height: 58px;
+    min-height: 52px;
     border-radius: 999px;
-    padding: 6px 8px 6px 18px;
-    background: rgba(22, 30, 26, 0.96);
-    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    padding: 5px 6px 5px 16px;
+    background: #151d19 !important;
+    border: 1.5px solid rgba(184, 247, 200, 0.35) !important;
+    box-shadow: none !important;
 }
 
 body.tv-mode #subsourceQuery {
-    font-size: 18px;
+    font-size: 16px;
     color: #ffffff;
 }
 
 body.tv-mode .subsource-search-submit {
     border-radius: 999px;
-    padding: 12px 24px;
-    font-size: 16px;
+    padding: 10px 22px;
+    font-size: 14px;
     font-weight: 700;
     background: #b8f7c8;
     color: #0b0f0d;
@@ -217,39 +259,40 @@ body.tv-mode .subsource-search-submit {
 
 body.tv-mode .subsource-recent-row {
     justify-content: center;
-    margin-top: 12px;
+    margin-top: 10px;
 }
 
 body.tv-mode .subsource-recent-chip {
-    font-size: 14px;
-    padding: 6px 14px;
+    font-size: 12px;
+    padding: 5px 12px;
     border-radius: 999px;
 }
 
-/* Horizontal 5-card TV row */
+/* HORIZONTAL 5-CARD POSTER ROW (instant scroll, no lag) */
 body.tv-mode #subsourceMovieResults.subsource-movie-grid {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     overflow-x: auto !important;
-    overflow-y: visible !important;
-    gap: 18px !important;
-    padding: 12px 6px 18px !important;
-    scroll-behavior: smooth;
+    overflow-y: hidden !important;
+    gap: 16px !important;
+    padding: 8px 4px 12px !important;
+    scroll-behavior: auto !important;
 }
 
 body.tv-mode #subsourceMovieResults .subsource-movie-card {
-    flex: 0 0 calc((100% - 72px) / 5) !important;
-    min-width: 210px !important;
-    max-width: 260px !important;
-    background: rgba(20, 27, 23, 0.95);
-    border: 1.5px solid rgba(255, 255, 255, 0.12);
-    border-radius: 16px;
-    padding: 12px !important;
-    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    flex: 0 0 calc((100% - 64px) / 5) !important;
+    min-width: 190px !important;
+    max-width: 240px !important;
+    background: #131a16 !important;
+    border: 2px solid rgba(255, 255, 255, 0.1) !important;
+    border-radius: 14px;
+    padding: 10px !important;
+    box-shadow: none !important;
+    transition: none !important;
 }
 
-/* Strong Mint D-Pad Focus Ring */
+/* INSTANT ZERO-LAG MINT FOCUS RING (border + outline only, no heavy blur shadow or scale repaint) */
 body.tv-mode button:focus-visible,
 body.tv-mode input:focus-visible,
 body.tv-mode textarea:focus-visible,
@@ -258,14 +301,14 @@ body.tv-mode .subsource-sub-card:focus-within,
 body.tv-mode .tv-pill-btn:focus-visible,
 body.tv-mode .tv-drawer-preset:focus-visible,
 body.tv-mode .subsource-recent-chip:focus-visible {
-    outline: none !important;
+    outline: 2.5px solid #b8f7c8 !important;
+    outline-offset: 2px;
     border-color: #b8f7c8 !important;
-    box-shadow: 0 0 0 3px rgba(184, 247, 200, 0.85), 0 0 24px rgba(184, 247, 200, 0.35) !important;
-    transform: scale(1.03);
-    z-index: 5;
+    box-shadow: none !important;
+    transform: none !important;
 }
 
-/* Footer Hints */
+/* FOOTER HINTS */
 .tv-footer-hints {
     display: none;
 }
@@ -273,7 +316,7 @@ body.tv-mode .subsource-recent-chip:focus-visible {
 body.tv-mode .tv-footer-hints {
     display: block;
     text-align: center;
-    font-size: 14px;
-    color: #94a69c;
-    letter-spacing: 0.01em;
+    font-size: 12px;
+    color: #82948a;
+    margin-top: 8px;
 }
