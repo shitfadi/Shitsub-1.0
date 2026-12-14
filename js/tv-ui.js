@@ -1,6 +1,6 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller
-   Activates only on Android TV / Google TV / Leanback or ?tv=1
+   SHITSUB - Google TV Mode Controller (v2 - Broad TV Detection)
+   Activates on Android TV / Google TV / Leanback, widescreen non-touch Android, or ?tv=1
    ========================================================= */
 
 (function () {
@@ -9,7 +9,13 @@
         const params = new URLSearchParams(window.location.search);
         if (params.get("tv") === "1") return true;
         if (typeof window.AndroidTV !== "undefined") return true;
-        return /Android TV|GoogleTV|BRAVIA|AFT|MiTV|Shield|Leanback/i.test(ua);
+        if (/Android TV|GoogleTV|BRAVIA|AFT|MiTV|Shield|Leanback|SmartTV|TV/i.test(ua)) return true;
+
+        const isAndroid = /Android/i.test(ua);
+        const noTouch = !navigator.maxTouchPoints || navigator.maxTouchPoints === 0;
+        const coarsePointer = window.matchMedia ? window.matchMedia("(pointer: coarse)").matches : false;
+        const wideLandscape = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+        return isAndroid && wideLandscape && (noTouch || !coarsePointer);
     }
 
     if (!isGoogleTvEnvironment()) {
