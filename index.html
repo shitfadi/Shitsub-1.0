@@ -32,10 +32,27 @@
     <link rel="icon" type="image/png" sizes="512x512" href="./assets/icon-512.png">
 
     <title>ShitSub — Natural Kerala Malayalam SRT Subtitle Translator</title>
+    <script>
+    (function () {
+        var ua = String(navigator.userAgent || "");
+        var isTv = /[?&]tv=1(&|$)/.test(window.location.search)
+            || typeof window.AndroidTV !== "undefined"
+            || /Android TV|GoogleTV|BRAVIA|AFT|MiTV|Shield|Leanback|SmartTV|TV/i.test(ua);
+        if (!isTv && /Android/i.test(ua)) {
+            var noTouch = !navigator.maxTouchPoints || navigator.maxTouchPoints === 0;
+            var coarse = window.matchMedia ? window.matchMedia("(pointer: coarse)").matches : false;
+            var wide = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+            isTv = wide && (noTouch || !coarse);
+        }
+        if (isTv) {
+            document.documentElement.classList.add("tv-mode");
+        }
+    })();
+    </script>
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
-        <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=4">
+    <link rel="stylesheet" href="./css/subsource.css?v=12">
+    <link rel="stylesheet" href="./css/tv.css?v=6">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
@@ -56,14 +73,25 @@
 <video
     id="backgroundVideo"
     class="background-video"
-    autoplay
     muted
     loop
     playsinline
-    preload="auto"
+    preload="none"
 >
     <source src="./assets/background.mp4" type="video/mp4">
 </video>
+<script>
+    (function () {
+        var v = document.getElementById("backgroundVideo");
+        if (!v) return;
+        if (document.documentElement.classList.contains("tv-mode")) {
+            v.remove();
+        } else {
+            v.setAttribute("preload", "auto");
+            v.play().catch(function () {});
+        }
+    })();
+</script>
 
 <div class="video-overlay"></div>
 
@@ -169,7 +197,7 @@
             </div>
         </div>
         <div id="tvHeaderMeta" class="tv-header-meta" aria-hidden="true">
-            <span id="tvApiBadge" class="tv-status-pill">API Key Needed</span>
+            <span id="tvApiBadge" class="tv-status-pill"><span class="tv-status-dot"></span><span id="tvApiBadgeText">Not Connected</span></span>
             <span class="tv-lang-pill">മലയാളം</span>
         </div>
     </header>
@@ -216,7 +244,7 @@
         <button type="button" id="tvPillMenu" class="tv-pill-btn">Menu</button>
     </nav>
 
-    <!-- TV ALWAYS-VISIBLE INLINE STYLE STRIP -->
+    <!-- TV ALWAYS-VISIBLE INLINE STYLE STRIP (hidden only in API Key view) -->
     <div id="tvStyleStrip" class="tv-style-strip" role="radiogroup" aria-label="Translation style" hidden>
         <span class="tv-style-label">Style</span>
         <button type="button" class="tv-style-chip" data-tv-preset="adult">18+ Raw</button>
@@ -556,9 +584,6 @@
 
     <!-- FOOTER -->
     <footer class="footer">
-        <div id="tvFooterHints" class="tv-footer-hints" hidden>
-            ← Back: Exit · ↑↓←→: Navigate · Select: Choose
-        </div>
         <span class="footer-credit">
             ShitSub • English SRT → Colloquial Kerala Malayalam
             <br>
@@ -591,7 +616,7 @@
 <script src="./js/zip-reader.js?v=1"></script>
 <script src="./js/subsource.js?v=6"></script>
 <script src="./js/app.js?v=30"></script>
-<script src="./js/tv-ui.js?v=4"></script>
+<script src="./js/tv-ui.js?v=6"></script>
 
 </body>
 </html>
