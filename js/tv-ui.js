@@ -1,14 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v13 - Spatial D-Pad Navigator)
-   ---------------------------------------------------------
-   Changes vs v12:
-   - Added document-level spatial D-pad navigator (capture phase)
-     replacing the per-element arrow handlers that got stuck.
-   - Subtitle release cards (#subsourceSubList .subsource-sub-card)
-     are now focusable so Down from a poster reaches the list
-     and the Translate SRT button.
-   - Initial poster batch raised from 5 -> 8.
-   - Card cap / mutation observer debounced to a single rAF.
+   SHITSUB - Google TV Mode Controller (v12 - Complete D-Pad Manager, Zero Stuck/Yellow Bug)
    ========================================================= */
 
 (function () {
@@ -56,7 +47,6 @@
         const reloadBtn = document.getElementById("reloadBtn");
         const recentChipsContainer = document.getElementById("subsourceRecentChips");
         const movieResultsContainer = document.getElementById("subsourceMovieResults");
-        const subListContainer = document.getElementById("subsourceSubList");
         const searchQueryInput = document.getElementById("subsourceQuery");
         const searchSubmitBtn = document.getElementById("subsourceSearchBtn");
         const srtFileInput = document.getElementById("srtFile");
@@ -68,7 +58,7 @@
         if (quickBar) quickBar.hidden = false;
         if (styleStrip) styleStrip.hidden = false;
 
-        // Prevent WebView from EVER focusing non-interactive scrollable containers
+        // Prevent WebView from EVER focusing non-interactive scrollable containers (fixes yellow line bug!)
         [movieResultsContainer, document.getElementById("subsourceCard"), document.getElementById("cfTurnstileBox")].forEach((el) => {
             if (el) el.setAttribute("tabindex", "-1");
         });
@@ -84,145 +74,6 @@
 
         function isVisible(el) {
             return Boolean(el && !el.hidden && el.offsetParent !== null);
-        }
-
-        // =========================================================
-        // SPATIAL D-PAD NAVIGATOR (Patch 1)
-        // Runs in capture phase so it wins over every old handler.
-        // =========================================================
-
-        let navLastKeyTime = 0;
-
-        function getFocusables() {
-            const root = (sideMenu && sideMenu.classList.contains("open")) ? sideMenu : document;
-            const sel = "button, a[href], input, select, textarea, [tabindex]";
-            const nodes = root.querySelectorAll(sel);
-            const out = [];
-            for (let i = 0; i < nodes.length; i++) {
-                const el = nodes[i];
-                if (el.disabled) continue;
-                if (el.getAttribute("tabindex") === "-1") continue;
-                if (el.closest("[hidden]")) continue;
-                if (el.getAttribute("aria-hidden") === "true") continue;
-                if (el.getClientRects().length === 0) continue;
-                out.push(el);
-            }
-            return out;
-        }
-
-        function spatialNavigate(dir) {
-            const current = document.activeElement;
-
-            if (!current || current === document.body) {
-                const all = getFocusables();
-                if (all.length) { safeFocus(all[0]); return true; }
-                return false;
-            }
-
-            const c = current.getBoundingClientRect();
-            const cx = c.left + c.width / 2;
-            const cy = c.top + c.height / 2;
-
-            const all = getFocusables();
-            let best = null;
-            let bestScore = Infinity;
-
-            for (let i = 0; i < all.length; i++) {
-                const el = all[i];
-                if (el === current) continue;
-                if (el.contains(current) || current.contains(el)) continue;
-
-                const r = el.getBoundingClientRect();
-                const ex = r.left + r.width / 2;
-                const ey = r.top + r.height / 2;
-                let gap, score;
-
-                if (dir === "right" || dir === "left") {
-                    gap = (dir === "right") ? (r.left - c.right) : (c.left - r.right);
-                    if (gap < -4) continue;
-                    const vOverlap = Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top);
-                    if (vOverlap < Math.min(c.height, r.height) * 0.45) continue;
-                    score = gap + Math.abs(ey - cy) * 0.4;
-                } else {
-                    gap = (dir === "down") ? (r.top - c.bottom) : (c.top - r.bottom);
-                    if (gap < -4) continue;
-                    const hOverlap = Math.min(c.right, r.right) - Math.max(c.left, r.left);
-                    const hGap = Math.max(0, Math.max(c.left - r.right, r.left - c.right));
-                    score = gap + (hOverlap > 0 ? 0 : hGap * 1.6);
-                }
-
-                if (score < bestScore) {
-                    bestScore = score;
-                    best = el;
-                }
-            }
-
-            if (best) {
-                try { best.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {}
-                safeFocus(best);
-                return true;
-            }
-            return false;
-        }
-
-        document.addEventListener("keydown", (e) => {
-            let dir = null;
-            if (e.key === "ArrowRight" || e.keyCode === 39) dir = "right";
-            else if (e.key === "ArrowLeft" || e.keyCode === 37) dir = "left";
-            else if (e.key === "ArrowDown" || e.keyCode === 40) dir = "down";
-            else if (e.key === "ArrowUp" || e.keyCode === 38) dir = "up";
-            if (!dir) return;
-
-            const ae = document.activeElement;
-            if (ae && ae.tagName === "TEXTAREA") return;
-            if (ae && ae.tagName === "INPUT") {
-                const t = (ae.getAttribute("type") || "text").toLowerCase();
-                if (dir === "left" || dir === "right") return;
-                if (t === "number" || t === "range") return;
-            }
-
-            const now = performance.now();
-            if (e.repeat && now - navLastKeyTime < 60) {
-                e.preventDefault();
-                return;
-            }
-            navLastKeyTime = now;
-
-            if (spatialNavigate(dir)) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-            }
-        }, true);
-
-        // =========================================================
-        // SUBTITLE RELEASE CARDS FOCUSABLE (Patch 2)
-        // =========================================================
-
-        function makeSubCardsFocusable() {
-            if (!subListContainer) return;
-            const cards = subListContainer.querySelectorAll(".subsource-sub-card");
-            for (let i = 0; i < cards.length; i++) {
-                const card = cards[i];
-                if (!card.hasAttribute("tabindex")) {
-                    card.setAttribute("tabindex", "0");
-                }
-            }
-        }
-
-        if (subListContainer) {
-            makeSubCardsFocusable();
-            new MutationObserver(makeSubCardsFocusable)
-                .observe(subListContainer, { childList: true, subtree: true });
-
-            subListContainer.addEventListener("keydown", (e) => {
-                if (e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) {
-                    const card = e.target.closest(".subsource-sub-card");
-                    if (card) {
-                        e.preventDefault();
-                        card.click();
-                    }
-                }
-            });
         }
 
         // 1. BULLETPROOF RELOAD APP FOR TV WEBVIEW + SERVICE WORKER
@@ -296,12 +147,11 @@
 
         if (recentChipsContainer) {
             sanitizeRecentChipsForTv();
-            new MutationObserver(sanitizeRecentChipsForTv)
-                .observe(recentChipsContainer, { childList: true, subtree: true });
+            new MutationObserver(sanitizeRecentChipsForTv).observe(recentChipsContainer, { childList: true, subtree: true });
         }
 
-        // 3. HORIZONTAL SWIPING MOVIE CARDS (8 AT A TIME + LOAD MORE + ZERO-REFLOW MATH)
-        const TV_CARD_BATCH_SIZE = 8;   // was 5
+        // 3. HORIZONTAL SWIPING MOVIE CARDS (5 AT A TIME + LOAD MORE + ZERO-REFLOW MATH)
+        const TV_CARD_BATCH_SIZE = 5;
         const CARD_STRIDE_PX = 226;
         let tvExtraCardQueue = [];
         let tvRowItems = [];
@@ -455,21 +305,11 @@
             }
         }
 
-        // Patch 3: debounce card cap so rapid DOM mutations don't stall the UI
-        let capScheduled = false;
-        function scheduleCardCap() {
-            if (capScheduled) return;
-            capScheduled = true;
-            requestAnimationFrame(() => {
-                capScheduled = false;
-                if (!tvIsMutatingCards) applyTvHorizontalCardCap();
-            });
-        }
-
         if (movieResultsContainer) {
             applyTvHorizontalCardCap();
-            new MutationObserver(scheduleCardCap)
-                .observe(movieResultsContainer, { childList: true, subtree: false });
+            new MutationObserver(() => {
+                if (!tvIsMutatingCards) applyTvHorizontalCardCap();
+            }).observe(movieResultsContainer, { childList: true, subtree: false });
 
             movieResultsContainer.addEventListener("focusin", (e) => {
                 const item = e.target.closest(".subsource-movie-card, .tv-load-more-btn");
@@ -486,9 +326,8 @@
             });
         }
 
-        // 4. LEGACY D-PAD HANDLERS
-        // Kept for Enter/Space/repeat sanity, but arrows are neutralized by
-        // the capture-phase spatial navigator above.
+        // 4. COMPLETE DETERMINISTIC D-PAD ROUTER FOR ALL TOP BARS & VIEWS
+        // Eliminates stuck focus on Manual SRT / Custom Prompt / API Key / Search!
         const navButtons = [tabSearch, tabManual, pillPrompt, pillApi, pillMenu].filter(Boolean);
         const styleButtons = Array.from(document.querySelectorAll(".tv-style-chip"));
 
