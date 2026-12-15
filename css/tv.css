@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v12 - Final Fix: Zero Yellow Line, Zero Stuck Focus)
+   SHITSUB - Google TV Mode Stylesheet (v13 - Spatial D-Pad edition)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -459,6 +459,16 @@ html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus {
 html.tv-mode #subsourceSubList .subsource-sub-card {
     content-visibility: auto;
     contain-intrinsic-size: 0 74px;
+}
+
+/* FOCUS STATE FOR SUBTITLE RELEASE CARDS (new: they are now focusable) */
+html.tv-mode #subsourceSubList .subsource-sub-card:focus,
+html.tv-mode #subsourceSubList .subsource-sub-card:focus-visible,
+html.tv-mode #subsourceSubList .subsource-sub-card.tv-card-focused {
+    background: #1c2c23 !important;
+    border-color: #b8f7c8 !important;
+    outline: none !important;
+    box-shadow: none !important;
 }
 
 /* TRANSLATE SRT BUTTON */
