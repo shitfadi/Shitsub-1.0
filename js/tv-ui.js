@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v17 - Zero Animation, Future-Proof)
+   SHITSUB - Google TV Mode Controller (v18 - Smooth Movie Swipe + Press-OK Keyboard Lock)
    ---------------------------------------------------------
    Changes in v17:
    1. ZERO animations: instant scrollLeft jumps (no smooth-scroll glide,
@@ -142,6 +142,102 @@
             }
         }
 
+
+        // =========================================================
+        // 0. PRESS-OK-TO-TYPE KEYBOARD LOCK (STOPS AUTO KEYBOARD POPUPS)
+        // Inputs stay readOnly + inputMode="none" while navigating with D-pad.
+        // Pressing OK / Enter unlocks the box and opens the TV keyboard!
+        // =========================================================
+        const seasonInput = document.getElementById("subsourceSeason");
+        const episodeInput = document.getElementById("subsourceEpisode");
+        const searchCapsule = searchQueryInput && searchQueryInput.closest(".subsource-search-capsule");
+        const lockedInputs = [searchQueryInput, seasonInput, episodeInput].filter(Boolean);
+
+        // Add subtle "OK to type" pill next to Search button
+        if (searchCapsule) {
+            const searchSubmitBtn = document.getElementById("subsourceSearchBtn");
+            const hint = document.createElement("span");
+            hint.className = "tv-type-hint";
+            hint.setAttribute("aria-hidden", "true");
+            hint.textContent = "OK to type";
+            if (searchSubmitBtn) {
+                searchCapsule.insertBefore(hint, searchSubmitBtn);
+            } else {
+                searchCapsule.appendChild(hint);
+            }
+        }
+
+        function lockTvInput(input) {
+            if (!input) return;
+            input.readOnly = true;
+            input.setAttribute("inputmode", "none");
+            input.dataset.tvTyping = "0";
+            input.classList.add("tv-input-locked");
+            input.classList.remove("tv-input-typing");
+            if (input === searchQueryInput && searchCapsule) {
+                searchCapsule.classList.toggle("tv-capsule-locked-focus", document.activeElement === input);
+            }
+        }
+
+        function unlockTvInputForTyping(input) {
+            if (!input) return;
+            if (typeof window.__loadShitsubTurnstile === "function") {
+                window.__loadShitsubTurnstile();
+            }
+            input.readOnly = false;
+            const origMode = input.type === "number" ? "numeric" : "text";
+            input.setAttribute("inputmode", origMode);
+            input.dataset.tvTyping = "1";
+            input.classList.remove("tv-input-locked");
+            input.classList.add("tv-input-typing");
+            if (input === searchQueryInput && searchCapsule) {
+                searchCapsule.classList.remove("tv-capsule-locked-focus");
+            }
+            // Re-focus so Android TV IME opens cleanly on demand
+            try { input.blur(); } catch (_) {}
+            setTimeout(() => {
+                safeFocus(input);
+                try {
+                    if (input.type === "text" && typeof input.setSelectionRange === "function") {
+                        const len = input.value.length;
+                        input.setSelectionRange(len, len);
+                    }
+                } catch (_) {}
+            }, 30);
+        }
+
+        function isTvInputLocked(el) {
+            return Boolean(el && el.tagName === "INPUT" && el.classList.contains("tv-input-locked") && el.dataset.tvTyping !== "1");
+        }
+
+        lockedInputs.forEach((inp) => {
+            lockTvInput(inp);
+            inp.addEventListener("focus", () => {
+                if (inp === searchQueryInput && searchCapsule && isTvInputLocked(inp)) {
+                    searchCapsule.classList.add("tv-capsule-locked-focus");
+                }
+            });
+            inp.addEventListener("blur", () => {
+                if (inp === searchQueryInput && searchCapsule) {
+                    searchCapsule.classList.remove("tv-capsule-locked-focus");
+                }
+                lockTvInput(inp);
+            });
+        });
+
+        // If user clicks a Recent chip or Search button directly, make sure Turnstile is triggered
+        if (recentChipsContainer) {
+            recentChipsContainer.addEventListener("click", () => {
+                if (typeof window.__loadShitsubTurnstile === "function") window.__loadShitsubTurnstile();
+            }, true);
+        }
+        const searchBtnEl = document.getElementById("subsourceSearchBtn");
+        if (searchBtnEl) {
+            searchBtnEl.addEventListener("click", () => {
+                if (typeof window.__loadShitsubTurnstile === "function") window.__loadShitsubTurnstile();
+            }, true);
+        }
+
         // =========================================================
         // 1. HORIZONTAL MOVIE ROW (5-CARD SYNC CAP + INSTANT SCROLL)
         // =========================================================
@@ -149,11 +245,14 @@
         const CARD_STRIDE_PX = 226;
         const CARD_WIDTH_PX = 210;
 
+        const TV_SMOOTH_ROW_SCROLL = true;
         let tvExtraCardQueue = [];
         let tvRowItems = [];
         let tvActiveCard = null;
         let tvIsMutatingCards = false;
         let cachedRowWidth = 1192;
+        let rowTargetLeft = 0;
+        let rowResyncTimer = 0;
         let capObserver = null;
 
         function discardOwnMovieMutations() {
@@ -162,9 +261,31 @@
         }
 
         function resetMovieRowScroll() {
+            clearTimeout(rowResyncTimer);
+            rowTargetLeft = 0;
             if (movieResultsContainer) {
                 movieResultsContainer.scrollLeft = 0;
             }
+        }
+
+        function moveRowTo(left) {
+            if (!movieResultsContainer) return;
+            if (TV_SMOOTH_ROW_SCROLL && typeof movieResultsContainer.scrollTo === "function") {
+                try {
+                    movieResultsContainer.scrollTo({ left: left, top: 0, behavior: "smooth" });
+                    return;
+                } catch (_) {}
+            }
+            movieResultsContainer.scrollLeft = left;
+        }
+
+        function scheduleRowResync() {
+            clearTimeout(rowResyncTimer);
+            rowResyncTimer = setTimeout(() => {
+                if (movieResultsContainer) {
+                    rowTargetLeft = movieResultsContainer.scrollLeft;
+                }
+            }, 320);
         }
 
         function suspendCardImage(card) {
@@ -187,19 +308,24 @@
             img.setAttribute("loading", "eager");
         }
 
-        // Pure instant horizontal scroll (zero animation, zero layout reflow)
+        // Smooth horizontal movie card swipe (tracks target so fast presses stay smooth)
         function scrollIndexIntoViewInstant(index) {
             if (!movieResultsContainer || index < 0) return;
             const viewW = cachedRowWidth || 1192;
             const itemLeft = index * CARD_STRIDE_PX;
             const itemRight = itemLeft + CARD_WIDTH_PX;
-            const cur = movieResultsContainer.scrollLeft;
 
-            if (itemRight > cur + viewW - 24) {
-                movieResultsContainer.scrollLeft = Math.max(0, itemRight - viewW + 28);
-            } else if (itemLeft < cur + 16) {
-                movieResultsContainer.scrollLeft = Math.max(0, itemLeft - 16);
+            let target = rowTargetLeft;
+            if (itemRight > target + viewW - 24) {
+                target = Math.max(0, itemRight - viewW + 28);
+            } else if (itemLeft < target + 16) {
+                target = Math.max(0, itemLeft - 16);
             }
+
+            if (target === rowTargetLeft) return;
+            rowTargetLeft = target;
+            moveRowTo(target);
+            scheduleRowResync();
         }
 
         function setFocusedCard(item) {
@@ -695,9 +821,21 @@
             const key = e.key;
             const ae = document.activeElement;
 
-            // Reliable OK / Select / DPAD_CENTER handling across ALL TV buttons, links, file input & cards
+            // Reliable OK / Select / DPAD_CENTER handling across ALL TV buttons, links, file input, locked inputs & cards
             if (key === "Enter" || code === 13 || code === 23) {
                 if (!ae) return;
+                // Press OK on a locked Search / Season / Episode input -> open keyboard!
+                if (isTvInputLocked(ae)) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    unlockTvInputForTyping(ae);
+                    return;
+                }
+                // If actively typing in Search and user hits Enter -> lock again & trigger Search
+                if (ae === searchQueryInput && ae.dataset.tvTyping === "1" && (key === "Enter" || code === 13)) {
+                    lockTvInput(ae);
+                    return;
+                }
                 const movieCard = ae.closest && ae.closest(".subsource-movie-card, .tv-load-more-btn");
                 if (movieCard) {
                     e.preventDefault();
@@ -736,11 +874,13 @@
 
             if (ae && ae.tagName === "TEXTAREA") return;
             if (ae && ae.tagName === "INPUT") {
-                const t = (ae.getAttribute("type") || "text").toLowerCase();
-                // Only keep Left/Right inside text inputs; ALWAYS allow Up/Down so Season/Episode number inputs never trap!
-                const isTextEntry = t === "text" || t === "search" || t === "password" || t === "email" || t === "url" || t === "tel";
-                if (isTextEntry && (dir === "left" || dir === "right")) return;
-                if (t === "range" && (dir === "left" || dir === "right")) return;
+                if (!isTvInputLocked(ae)) {
+                    const t = (ae.getAttribute("type") || "text").toLowerCase();
+                    // Only keep Left/Right inside text inputs while actively typing; ALWAYS allow Up/Down!
+                    const isTextEntry = t === "text" || t === "search" || t === "password" || t === "email" || t === "url" || t === "tel";
+                    if (isTextEntry && (dir === "left" || dir === "right")) return;
+                    if (t === "range" && (dir === "left" || dir === "right")) return;
+                }
             }
 
             const now = performance.now();
@@ -1212,6 +1352,12 @@
             const isBack = e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack" || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 10009;
             if (!isBack) return;
 
+            if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.tvTyping === "1") {
+                lockTvInput(document.activeElement);
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
             if (closeSideMenuSafely()) {
                 e.preventDefault();
                 e.stopPropagation();
