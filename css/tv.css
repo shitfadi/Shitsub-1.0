@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v17 - Zero Animation, Zero Lag, Future-Proof)
+   SHITSUB - Google TV Mode Stylesheet (v18 - Smooth Movie Swipe + Press-OK Keyboard Lock)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -391,6 +391,7 @@ html.tv-mode #subsourceMovieResults.subsource-movie-grid {
     scroll-behavior: auto !important;
     scrollbar-width: none;
     overscroll-behavior-x: contain;
+    will-change: scroll-position;
 }
 
 html.tv-mode #subsourceMovieResults.subsource-movie-grid::-webkit-scrollbar {
@@ -598,4 +599,42 @@ html.tv-mode #newFileBtn:focus {
     background: #b8f7c8 !important;
     color: #0b0f0d !important;
     border-color: #ffffff !important;
+}
+
+
+/* v18: PRESS-OK-TO-TYPE KEYBOARD LOCK VISUAL STATES */
+html.tv-mode input.tv-input-locked {
+    cursor: pointer;
+    caret-color: transparent !important;
+}
+
+html.tv-mode input.tv-input-locked:focus {
+    background: #1c2c23 !important;
+    border-color: #b8f7c8 !important;
+    color: #ffffff !important;
+}
+
+html.tv-mode input.tv-input-typing:focus {
+    background: #0e1411 !important;
+    border-color: #ffffff !important;
+    caret-color: #b8f7c8 !important;
+}
+
+/* Subtle "OK to type" pill inside Search bar when Search input is locked & focused */
+html.tv-mode .tv-type-hint {
+    display: none;
+    font-size: 11px;
+    font-weight: 700;
+    color: #b8f7c8;
+    background: rgba(184, 247, 200, 0.14);
+    border: 1px solid rgba(184, 247, 200, 0.35);
+    border-radius: 999px;
+    padding: 3px 9px;
+    margin-right: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+html.tv-mode .subsource-search-capsule.tv-capsule-locked-focus .tv-type-hint {
+    display: inline-block;
 }
