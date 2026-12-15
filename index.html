@@ -49,9 +49,18 @@
         }
     })();
     </script>
-    <!-- Critical inline TV CSS: prevents ANY millisecond flash of mobile UI or video before tv.css loads -->
+    <!-- Critical inline TV CSS: prevents flash & stops mobile blurs/shadows/animations before style.css loads -->
     <style>
-        html.tv-mode, html.tv-mode body { background: #0b0f0d !important; color: #f1f5f9 !important; }
+        html.tv-mode, html.tv-mode body { background: #0b0f0d !important; color: #f1f5f9 !important; overflow-x: hidden; }
+        html.tv-mode *, html.tv-mode *::before, html.tv-mode *::after {
+            transition: none !important;
+            animation: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            box-shadow: none !important;
+            outline: none !important;
+            scroll-behavior: auto !important;
+        }
         html.tv-mode .background-video,
         html.tv-mode .video-overlay,
         html.tv-mode .source-mode-card,
@@ -61,14 +70,15 @@
         html.tv-mode .menu-btn,
         html.tv-mode .footer,
         html.tv-mode .subsource-card-head,
-        html.tv-mode .subsource-search-section > label { display: none !important; }
+        html.tv-mode .subsource-search-section > label,
+        html.tv-mode #sideMenu:not(.open),
+        html.tv-mode #menuBackdrop:not(.open) { display: none !important; }
     </style>
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=15">
+    <link rel="stylesheet" href="./css/tv.css?v=17">
     <link rel="preconnect" href="https://challenges.cloudflare.com">
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
     <script type="application/ld+json">
@@ -626,23 +636,27 @@
 <script>
     if ("serviceWorker" in navigator) {
         if (document.documentElement.classList.contains("tv-mode")) {
-            navigator.serviceWorker.getRegistrations()
-                .then(function (regs) {
-                    regs.forEach(function (reg) { reg.unregister(); });
-                })
-                .catch(function () {});
+            window.addEventListener("load", function () {
+                setTimeout(function () {
+                    navigator.serviceWorker.getRegistrations()
+                        .then(function (regs) {
+                            regs.forEach(function (reg) { reg.unregister(); });
+                        })
+                        .catch(function () {});
 
-            if (window.caches && typeof window.caches.keys === "function") {
-                window.caches.keys()
-                    .then(function (keys) {
-                        keys.forEach(function (key) {
-                            if (key.indexOf("shitsub-media-") === 0) {
-                                window.caches.delete(key);
-                            }
-                        });
-                    })
-                    .catch(function () {});
-            }
+                    if (window.caches && typeof window.caches.keys === "function") {
+                        window.caches.keys()
+                            .then(function (keys) {
+                                keys.forEach(function (key) {
+                                    if (key.indexOf("shitsub-media-") === 0) {
+                                        window.caches.delete(key);
+                                    }
+                                });
+                            })
+                            .catch(function () {});
+                    }
+                }, 1500);
+            });
         } else {
             window.addEventListener("load", function () {
                 navigator.serviceWorker.register("./sw.js").catch(function (error) {
@@ -656,16 +670,17 @@
 <!-- CLOUDFLARE TURNSTILE (INVISIBLE) -->
 <div id="cfTurnstileBox" class="cf-turnstile" data-sitekey="0x4AAAAAAGk1Hl1APO1lXtsj" data-size="invisible" tabindex="-1" aria-hidden="true"></div>
 
-<!-- EXISTING APPLICATION SCRIPTS -->
-<script src="./js/config.js?v=11"></script>
-<script src="./js/srt-parser.js"></script>
-<script src="./js/gemini-api.js?v=37"></script>
-<script src="./js/translator.js"></script>
-<script src="./js/presets.js?v=2"></script>
-<script src="./js/zip-reader.js?v=1"></script>
-<script src="./js/subsource.js?v=6"></script>
-<script src="./js/app.js?v=30"></script>
-<script src="./js/tv-ui.js?v=15"></script>
+<!-- EXISTING APPLICATION SCRIPTS (deferred for instant TV first paint, exact order preserved) -->
+<script defer src="./js/config.js?v=11"></script>
+<script defer src="./js/srt-parser.js"></script>
+<script defer src="./js/gemini-api.js?v=37"></script>
+<script defer src="./js/translator.js"></script>
+<script defer src="./js/presets.js?v=2"></script>
+<script defer src="./js/zip-reader.js?v=1"></script>
+<script defer src="./js/subsource.js?v=6"></script>
+<script defer src="./js/app.js?v=30"></script>
+<script defer src="./js/tv-ui.js?v=17"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
 </body>
 </html>
