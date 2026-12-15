@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v19 - Fixed OK-to-Type Keyboard Unlock)
+   SHITSUB - Google TV Mode Stylesheet (v20 - Zero-Lag Startup & Search Loading Screens)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -637,4 +637,44 @@ html.tv-mode .tv-type-hint {
 
 html.tv-mode .subsource-search-capsule.tv-capsule-locked-focus .tv-type-hint {
     display: inline-block;
+}
+
+
+/* v20: TV-ONLY SEARCH & SUBTITLE LOADING OVERLAY (ZERO ANIMATION / ZERO BLUR) */
+.tv-busy-overlay {
+    display: none;
+}
+
+html.tv-mode .tv-busy-overlay:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    background: rgba(11, 15, 13, 0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: all;
+}
+
+html.tv-mode .tv-busy-card {
+    background: #131a16;
+    border: 2px solid rgba(184, 247, 200, 0.45);
+    border-radius: 16px;
+    padding: 22px 36px;
+    min-width: 280px;
+    max-width: 480px;
+    text-align: center;
+}
+
+html.tv-mode .tv-busy-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #b8f7c8;
+    margin-bottom: 6px;
+}
+
+html.tv-mode .tv-busy-sub {
+    font-size: 13px;
+    font-weight: 500;
+    color: #8fa397;
 }
