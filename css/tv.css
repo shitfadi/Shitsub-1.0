@@ -1,6 +1,11 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v13 - Spatial D-Pad edition)
+   SHITSUB - Google TV Mode Stylesheet (v14 - Smooth Swipe)
    Scoped strictly to html.tv-mode so phone/web stays untouched
+
+   v14: the movie row now has will-change: scroll-position and
+   overscroll-behavior-x: contain, so scrolling is handled by the
+   GPU compositor instead of repainting the cards on every frame.
+   Everything else is the same as v13.
    ========================================================= */
 
 html.tv-mode,
@@ -381,6 +386,9 @@ html.tv-mode #subsourceMovieResults.subsource-movie-grid {
     padding: 8px 4px 12px !important;
     scroll-behavior: auto !important;
     scrollbar-width: none;
+    /* v14: let the GPU compositor move the row instead of repainting it */
+    will-change: scroll-position;
+    overscroll-behavior-x: contain;
 }
 
 html.tv-mode #subsourceMovieResults.subsource-movie-grid::-webkit-scrollbar {
