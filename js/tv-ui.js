@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v22 - 8s Startup & 6s Action Loading Screens)
+   SHITSUB - Google TV Mode Controller (v23 - Physical TV Remote Zero-Lag Fix)
    ---------------------------------------------------------
    Changes in v17:
    1. ZERO animations: instant scrollLeft jumps (no smooth-scroll glide,
@@ -1144,38 +1144,57 @@
                 }
             }
 
+            // Physical IR/BT remotes often fire rapid bursts with e.repeat === false on Android WebView.
+            // Enforce an unconditional minimum gap so hardware bursts never queue layout work.
             const now = performance.now();
-            const minGap = (dir === "up" || dir === "down") ? 75 : 60;
-            if (e.repeat && now - navLastKeyTime < minGap) {
+            const minGap = e.repeat
+                ? ((dir === "up" || dir === "down") ? 95 : 75)
+                : 50;
+            if (now - navLastKeyTime < minGap) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 return;
             }
             navLastKeyTime = now;
 
-            // FAST PATH 1: Top Nav Bar Left/Right (O(1))
+            const inNav = navButtons.indexOf(ae);
+            const inStyle = styleButtons.indexOf(ae);
+            const rowIdx = indexInMovieRow(ae);
+            const isSearchControl = ae === searchQueryInput || ae === searchBtnEl;
+
+            // FAST PATH 1: Horizontal (Left/Right) — O(1), zero layout reads
             if (dir === "left" || dir === "right") {
-                const navIdx = navButtons.indexOf(ae);
-                if (navIdx !== -1) {
-                    const nextNav = navButtons[dir === "right" ? navIdx + 1 : navIdx - 1];
+                if (inNav !== -1) {
+                    const nextNav = navButtons[dir === "right" ? inNav + 1 : inNav - 1];
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     if (nextNav) safeFocus(nextNav);
                     return;
                 }
 
-                // FAST PATH 2: Style Strip Left/Right (O(1))
-                const styleIdx = styleButtons.indexOf(ae);
-                if (styleIdx !== -1) {
-                    const nextStyle = styleButtons[dir === "right" ? styleIdx + 1 : styleIdx - 1];
+                if (inStyle !== -1) {
+                    const nextStyle = styleButtons[dir === "right" ? inStyle + 1 : inStyle - 1];
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     if (nextStyle) safeFocus(nextStyle);
                     return;
                 }
 
-                // FAST PATH 3: Movie Row Left/Right (O(1), instant jump)
-                const rowIdx = indexInMovieRow(ae);
+                if (isSearchControl) {
+                    if (dir === "right" && ae === searchQueryInput && isVisible(searchBtnEl)) {
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        safeFocus(searchBtnEl);
+                        return;
+                    }
+                    if (dir === "left" && ae === searchBtnEl && isVisible(searchQueryInput)) {
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        safeFocus(searchQueryInput);
+                        return;
+                    }
+                }
+
                 if (rowIdx !== -1) {
                     const nextIdx = dir === "right" ? rowIdx + 1 : rowIdx - 1;
                     const next = tvRowItems[nextIdx];
@@ -1190,8 +1209,83 @@
                 }
             }
 
-            // FAST PATH 4: Subtitle Release List Up/Down <-> Translate SRT (O(1))
+            // FAST PATH 2: Vertical (Up/Down) — O(1) across Top Nav, Style, Search, Movie Row & Subtitles
             if (dir === "up" || dir === "down") {
+                const activeNavBtn = navButtons.find((b) => b.classList.contains("active")) || tabSearch;
+                const activeStyleBtn = styleButtons.find((b) => b.classList.contains("active")) || styleButtons[0];
+
+                // Top Nav -> Down
+                if (inNav !== -1 && dir === "down") {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (currentView !== "api" && isVisible(activeStyleBtn)) {
+                        safeFocus(activeStyleBtn);
+                    } else if (currentView === "api") {
+                        safeFocus(isVisible(editApiBtnTv) ? editApiBtnTv : (isVisible(apiInputTv) ? apiInputTv : closeApiBtn));
+                    }
+                    return;
+                }
+
+                // Style Strip -> Up / Down
+                if (inStyle !== -1) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (dir === "up") {
+                        safeFocus(activeNavBtn);
+                    } else if (currentView === "search" && isVisible(searchQueryInput)) {
+                        safeFocus(searchQueryInput);
+                    } else if (currentView === "manual") {
+                        safeFocus(isVisible(srtFileInput) ? srtFileInput : translateBtn);
+                    } else if (currentView === "prompt") {
+                        safeFocus(isVisible(editPromptBtnTv) ? editPromptBtnTv : (isVisible(promptInput) ? promptInput : closePromptBtn));
+                    }
+                    return;
+                }
+
+                // Search Bar -> Up (directly to Style Strip, zero DOM scan)
+                if (isSearchControl && dir === "up") {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    safeFocus(isVisible(activeStyleBtn) ? activeStyleBtn : activeNavBtn);
+                    return;
+                }
+
+                // Search Bar -> Down (if no recent chips visible, jump straight to Movie Row or Translate)
+                if (isSearchControl && dir === "down") {
+                    const recentRow = document.getElementById("subsourceRecentRow");
+                    const hasRecent = isVisible(recentRow) && recentChipsContainer && recentChipsContainer.querySelector(".subsource-recent-chip");
+                    if (!hasRecent) {
+                        if (tvRowItems.length > 0 && isVisible(tvRowItems[0])) {
+                            e.preventDefault();
+                            e.stopImmediatePropagation();
+                            safeFocus(tvRowItems[0]);
+                            setFocusedCard(tvRowItems[0]);
+                            scrollIndexIntoViewInstant(0);
+                            return;
+                        }
+                        if (translateBtn && !translateBtn.disabled && isVisible(translateBtn)) {
+                            e.preventDefault();
+                            e.stopImmediatePropagation();
+                            safeFocus(translateBtn);
+                            return;
+                        }
+                    }
+                }
+
+                // Movie Row -> Up (directly to Recent or Search Bar)
+                if (rowIdx !== -1 && dir === "up") {
+                    const recentChip = recentChipsContainer && recentChipsContainer.querySelector(".subsource-recent-chip");
+                    const targetUp = (recentChip && isVisible(recentChip)) ? recentChip : searchQueryInput;
+                    if (targetUp && isVisible(targetUp)) {
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        safeFocus(targetUp);
+                        scrollElementIntoViewInstant(targetUp);
+                        return;
+                    }
+                }
+
+                // Subtitle Release List Up/Down <-> Translate SRT (O(1))
                 const subIdx = indexInSubList(ae);
                 if (subIdx !== -1) {
                     const nextSubIdx = dir === "down" ? subIdx + 1 : subIdx - 1;
@@ -1227,6 +1321,17 @@
             if (spatialNavigate(dir)) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
+            }
+        }, true);
+
+        // Suppress trailing native WebView keyup on DPAD arrows so Android doesn't run a second focus pass
+        document.addEventListener("keyup", (e) => {
+            const c = e.keyCode;
+            if (c === 37 || c === 38 || c === 39 || c === 40) {
+                const ae = document.activeElement;
+                if (ae && ae.tagName === "TEXTAREA") return;
+                if (ae && ae.tagName === "INPUT" && !isTvInputLocked(ae) && (c === 37 || c === 39)) return;
+                e.preventDefault();
             }
         }, true);
 
