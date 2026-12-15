@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v18 - Smooth Movie Swipe + Press-OK Keyboard Lock)
+   SHITSUB - Google TV Mode Controller (v19 - Fixed OK-to-Type Keyboard Unlock)
    ---------------------------------------------------------
    Changes in v17:
    1. ZERO animations: instant scrollLeft jumps (no smooth-scroll glide,
@@ -167,6 +167,9 @@
             }
         }
 
+        let isUnlockingInput = false;
+        let unlockGuardTimer = 0;
+
         function lockTvInput(input) {
             if (!input) return;
             input.readOnly = true;
@@ -179,11 +182,16 @@
             }
         }
 
-        function unlockTvInputForTyping(input) {
+        function unlockTvInputForTyping(input, fromClick) {
             if (!input) return;
             if (typeof window.__loadShitsubTurnstile === "function") {
                 window.__loadShitsubTurnstile();
             }
+
+            // Guard blur listener so our synchronous blur->focus IME trigger does NOT re-lock the input!
+            isUnlockingInput = true;
+            clearTimeout(unlockGuardTimer);
+
             input.readOnly = false;
             const origMode = input.type === "number" ? "numeric" : "text";
             input.setAttribute("inputmode", origMode);
@@ -193,17 +201,23 @@
             if (input === searchQueryInput && searchCapsule) {
                 searchCapsule.classList.remove("tv-capsule-locked-focus");
             }
-            // Re-focus so Android TV IME opens cleanly on demand
+
+            // Synchronous blur -> focus INSIDE the user gesture so Android WebView opens the soft keyboard
             try { input.blur(); } catch (_) {}
-            setTimeout(() => {
-                safeFocus(input);
-                try {
-                    if (input.type === "text" && typeof input.setSelectionRange === "function") {
-                        const len = input.value.length;
-                        input.setSelectionRange(len, len);
-                    }
-                } catch (_) {}
-            }, 30);
+            try { input.focus(); } catch (_) {}
+            if (!fromClick) {
+                try { input.click(); } catch (_) {}
+            }
+            try {
+                if (input.type === "text" && typeof input.setSelectionRange === "function") {
+                    const len = input.value.length;
+                    input.setSelectionRange(len, len);
+                }
+            } catch (_) {}
+
+            unlockGuardTimer = setTimeout(() => {
+                isUnlockingInput = false;
+            }, 250);
         }
 
         function isTvInputLocked(el) {
@@ -217,7 +231,13 @@
                     searchCapsule.classList.add("tv-capsule-locked-focus");
                 }
             });
+            inp.addEventListener("click", () => {
+                if (isTvInputLocked(inp)) {
+                    unlockTvInputForTyping(inp, true);
+                }
+            });
             inp.addEventListener("blur", () => {
+                if (isUnlockingInput) return;
                 if (inp === searchQueryInput && searchCapsule) {
                     searchCapsule.classList.remove("tv-capsule-locked-focus");
                 }
@@ -822,18 +842,20 @@
             const ae = document.activeElement;
 
             // Reliable OK / Select / DPAD_CENTER handling across ALL TV buttons, links, file input, locked inputs & cards
-            if (key === "Enter" || code === 13 || code === 23) {
+            if (key === "Enter" || key === "Select" || code === 13 || code === 23 || code === 66) {
                 if (!ae) return;
                 // Press OK on a locked Search / Season / Episode input -> open keyboard!
                 if (isTvInputLocked(ae)) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
-                    unlockTvInputForTyping(ae);
+                    unlockTvInputForTyping(ae, false);
                     return;
                 }
-                // If actively typing in Search and user hits Enter -> lock again & trigger Search
-                if (ae === searchQueryInput && ae.dataset.tvTyping === "1" && (key === "Enter" || code === 13)) {
-                    lockTvInput(ae);
+                // If actively typing in Search and user hits Enter -> let search submit, then re-lock
+                if (ae === searchQueryInput && ae.dataset.tvTyping === "1" && (key === "Enter" || code === 13 || code === 66)) {
+                    setTimeout(() => {
+                        lockTvInput(ae);
+                    }, 60);
                     return;
                 }
                 const movieCard = ae.closest && ae.closest(".subsource-movie-card, .tv-load-more-btn");
