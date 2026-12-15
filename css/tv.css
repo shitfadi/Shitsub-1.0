@@ -1,11 +1,6 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v14 - Smooth Swipe)
+   SHITSUB - Google TV Mode Stylesheet (v15 - Zero Freeze, Instant Subtitles)
    Scoped strictly to html.tv-mode so phone/web stays untouched
-
-   v14: the movie row now has will-change: scroll-position and
-   overscroll-behavior-x: contain, so scrolling is handled by the
-   GPU compositor instead of repainting the cards on every frame.
-   Everything else is the same as v13.
    ========================================================= */
 
 html.tv-mode,
@@ -28,6 +23,14 @@ html.tv-mode *::after {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
+}
+
+html.tv-mode *:focus,
+html.tv-mode *:focus-visible,
+html.tv-mode *:-moz-focusring {
+    outline: none !important;
+    outline-width: 0 !important;
+    outline-color: transparent !important;
 }
 
 /* Keep invisible Turnstile box completely out of layout & focus flow */
@@ -369,9 +372,9 @@ html.tv-mode #subsourceRecentChips [title*="Delete" i] {
     display: none !important;
 }
 
-/* HORIZONTAL SWIPING MOVIE CARDS ROW
-   Hide completely when empty so WebView NEVER focuses an empty overflow-x container! */
-html.tv-mode #subsourceMovieResults:empty {
+/* HORIZONTAL SWIPING MOVIE CARDS ROW */
+html.tv-mode #subsourceMovieResults:empty,
+html.tv-mode #subsourceMovieResults[hidden] {
     display: none !important;
 }
 
@@ -386,7 +389,6 @@ html.tv-mode #subsourceMovieResults.subsource-movie-grid {
     padding: 8px 4px 12px !important;
     scroll-behavior: auto !important;
     scrollbar-width: none;
-    /* v14: let the GPU compositor move the row instead of repainting it */
     will-change: scroll-position;
     overscroll-behavior-x: contain;
 }
@@ -463,20 +465,19 @@ html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus {
     border: 2.5px solid #b8f7c8 !important;
 }
 
-/* CONTENT-VISIBILITY FOR LONG SUBTITLE RELEASE LISTS */
+/* SUBTITLE RELEASE CARDS
+   NO content-visibility: auto (it caused layout thrash + 5-min WebView freeze on rapid Up/Down!) */
 html.tv-mode #subsourceSubList .subsource-sub-card {
-    content-visibility: auto;
-    contain-intrinsic-size: 0 74px;
+    contain: layout style;
+    border: 2px solid rgba(255, 255, 255, 0.08) !important;
+    background: #131a16 !important;
 }
 
-/* FOCUS STATE FOR SUBTITLE RELEASE CARDS (new: they are now focusable) */
 html.tv-mode #subsourceSubList .subsource-sub-card:focus,
 html.tv-mode #subsourceSubList .subsource-sub-card:focus-visible,
-html.tv-mode #subsourceSubList .subsource-sub-card.tv-card-focused {
+html.tv-mode #subsourceSubList .subsource-sub-card.tv-sub-focused {
     background: #1c2c23 !important;
     border-color: #b8f7c8 !important;
-    outline: none !important;
-    box-shadow: none !important;
 }
 
 /* TRANSLATE SRT BUTTON */
@@ -516,7 +517,7 @@ html.tv-mode #translateBtn.translate-btn:disabled {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* CLEAN BORDER-ONLY FOCUS STATE FOR INTERACTIVE CONTROLS (ZERO NATIVE ORANGE OUTLINE) */
+/* CLEAN BORDER-ONLY FOCUS STATE FOR INTERACTIVE CONTROLS */
 html.tv-mode button:focus,
 html.tv-mode .tv-pill-btn:focus,
 html.tv-mode .tv-style-chip:focus,
