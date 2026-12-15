@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v15 - Zero Freeze, Instant Subtitles)
+   SHITSUB - Google TV Mode Stylesheet (v17 - Zero Animation, Zero Lag, Future-Proof)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -23,6 +23,7 @@ html.tv-mode *::after {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
+    scroll-behavior: auto !important;
 }
 
 html.tv-mode *:focus,
@@ -389,7 +390,6 @@ html.tv-mode #subsourceMovieResults.subsource-movie-grid {
     padding: 8px 4px 12px !important;
     scroll-behavior: auto !important;
     scrollbar-width: none;
-    will-change: scroll-position;
     overscroll-behavior-x: contain;
 }
 
@@ -541,4 +541,61 @@ html.tv-mode input[type="password"]:focus,
 html.tv-mode input[type="number"]:focus,
 html.tv-mode textarea:focus {
     border-color: #b8f7c8 !important;
+}
+
+
+/* v16: TV-ONLY SUBTITLE RELEASE CAP BAR & LOAD MORE BUTTON */
+html.tv-mode .tv-sub-count-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: #8fa397;
+    margin: 6px 2px 8px;
+}
+
+html.tv-mode .tv-sub-load-more-btn {
+    width: 100% !important;
+    margin-top: 8px !important;
+    padding: 10px 16px !important;
+    border-radius: 10px !important;
+    background: #131a16 !important;
+    color: #b8f7c8 !important;
+    border: 2px dashed rgba(184, 247, 200, 0.4) !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    cursor: pointer;
+    text-align: center;
+}
+
+html.tv-mode .tv-sub-load-more-btn:focus,
+html.tv-mode .tv-sub-load-more-btn.tv-sub-focused {
+    background: #1c2c23 !important;
+    border: 2px solid #b8f7c8 !important;
+    color: #ffffff !important;
+}
+
+/* v16: Isolate Search & Manual cards to cut tab-switch layout work */
+html.tv-mode #subsourceCard,
+html.tv-mode #manualUploadCard {
+    contain: layout style;
+}
+
+
+/* v17: Containment on progress, result, and selection panels to prevent full-page reflows */
+html.tv-mode #statusCard,
+html.tv-mode #resultCard,
+html.tv-mode #subsourceSelectionArea,
+html.tv-mode #subsourceSrtPicker {
+    contain: layout style;
+}
+
+/* v17: Clear focus states for multi-SRT ZIP choices & download/new-file buttons */
+html.tv-mode #subsourceSrtChoiceList button:focus,
+html.tv-mode #downloadBtn:focus,
+html.tv-mode #newFileBtn:focus {
+    background: #b8f7c8 !important;
+    color: #0b0f0d !important;
+    border-color: #ffffff !important;
 }
