@@ -1,5 +1,30 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v12 - Complete D-Pad Manager, Zero Stuck/Yellow Bug)
+   SHITSUB - Google TV Mode Controller (v14 - Smooth Swipe)
+   ---------------------------------------------------------
+   Changes vs v13:
+   - FAST PATH for Left/Right inside the movie card row. It works on
+     the cached card list, with no DOM search and no layout reads, so
+     holding the arrow key stays smooth.
+   - ONE scroll per move (was two fighting each other: scrollIntoView
+     plus scrollLeft). The row now glides with the browser's own smooth
+     scroll. Set TV_SMOOTH_ROW_SCROLL to false for instant jumps.
+   - Scroll target is remembered (rowTargetLeft), so fast repeated
+     presses keep moving in the right direction.
+   - The spatial navigator reads each element's position once (it used
+     to ask twice) and only scrolls the page when the target is really
+     off screen.
+   - BUG FIX: the card cap no longer reacts to its own changes. Before,
+     it ran again after every Load More, reset the scroll to 0 and could
+     throw away the cards waiting behind Load More.
+   ---------------------------------------------------------
+   Changes in v13:
+   - Added document-level spatial D-pad navigator (capture phase)
+     replacing the per-element arrow handlers that got stuck.
+   - Subtitle release cards (#subsourceSubList .subsource-sub-card)
+     are now focusable so Down from a poster reaches the list
+     and the Translate SRT button.
+   - Initial poster batch raised from 5 -> 8.
+   - Card cap / mutation observer debounced to a single rAF.
    ========================================================= */
 
 (function () {
@@ -47,6 +72,7 @@
         const reloadBtn = document.getElementById("reloadBtn");
         const recentChipsContainer = document.getElementById("subsourceRecentChips");
         const movieResultsContainer = document.getElementById("subsourceMovieResults");
+        const subListContainer = document.getElementById("subsourceSubList");
         const searchQueryInput = document.getElementById("subsourceQuery");
         const searchSubmitBtn = document.getElementById("subsourceSearchBtn");
         const srtFileInput = document.getElementById("srtFile");
@@ -58,7 +84,7 @@
         if (quickBar) quickBar.hidden = false;
         if (styleStrip) styleStrip.hidden = false;
 
-        // Prevent WebView from EVER focusing non-interactive scrollable containers (fixes yellow line bug!)
+        // Prevent WebView from EVER focusing non-interactive scrollable containers
         [movieResultsContainer, document.getElementById("subsourceCard"), document.getElementById("cfTurnstileBox")].forEach((el) => {
             if (el) el.setAttribute("tabindex", "-1");
         });
@@ -74,6 +100,199 @@
 
         function isVisible(el) {
             return Boolean(el && !el.hidden && el.offsetParent !== null);
+        }
+
+        // =========================================================
+        // SPATIAL D-PAD NAVIGATOR (Patch 1)
+        // Runs in capture phase so it wins over every old handler.
+        // =========================================================
+
+        let navLastKeyTime = 0;
+
+        function getFocusables() {
+            const root = (sideMenu && sideMenu.classList.contains("open")) ? sideMenu : document;
+            const sel = "button, a[href], input, select, textarea, [tabindex]";
+            const nodes = root.querySelectorAll(sel);
+            const out = [];
+            for (let i = 0; i < nodes.length; i++) {
+                const el = nodes[i];
+                if (el.disabled) continue;
+                if (el.getAttribute("tabindex") === "-1") continue;
+                if (el.closest("[hidden]")) continue;
+                if (el.getAttribute("aria-hidden") === "true") continue;
+                // Size is checked once, in spatialNavigate, where the position
+                // is read anyway (no second layout query per element).
+                out.push(el);
+            }
+            return out;
+        }
+
+        function spatialNavigate(dir) {
+            const current = document.activeElement;
+
+            if (!current || current === document.body) {
+                const all = getFocusables();
+                for (let i = 0; i < all.length; i++) {
+                    if (all[i].getClientRects().length > 0) {
+                        safeFocus(all[i]);
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            const c = current.getBoundingClientRect();
+            const cx = c.left + c.width / 2;
+            const cy = c.top + c.height / 2;
+
+            const all = getFocusables();
+            let best = null;
+            let bestRect = null;
+            let bestScore = Infinity;
+
+            for (let i = 0; i < all.length; i++) {
+                const el = all[i];
+                if (el === current) continue;
+                if (el.contains(current) || current.contains(el)) continue;
+
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 && r.height === 0) continue;
+                const ex = r.left + r.width / 2;
+                const ey = r.top + r.height / 2;
+                let gap, score;
+
+                if (dir === "right" || dir === "left") {
+                    gap = (dir === "right") ? (r.left - c.right) : (c.left - r.right);
+                    if (gap < -4) continue;
+                    const vOverlap = Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top);
+                    if (vOverlap < Math.min(c.height, r.height) * 0.45) continue;
+                    score = gap + Math.abs(ey - cy) * 0.4;
+                } else {
+                    gap = (dir === "down") ? (r.top - c.bottom) : (c.top - r.bottom);
+                    if (gap < -4) continue;
+                    const hOverlap = Math.min(c.right, r.right) - Math.max(c.left, r.left);
+                    const hGap = Math.max(0, Math.max(c.left - r.right, r.left - c.right));
+                    score = gap + (hOverlap > 0 ? 0 : hGap * 1.6);
+                }
+
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = el;
+                    bestRect = r;
+                }
+            }
+
+            if (best) {
+                // The movie row scrolls itself (see focusin below). For anything
+                // else, scroll the page only when the target is really off screen.
+                const inMovieRow = Boolean(movieResultsContainer && movieResultsContainer.contains(best));
+
+                if (!inMovieRow) {
+                    const offScreen =
+                        bestRect.top < 0 ||
+                        bestRect.bottom > window.innerHeight ||
+                        bestRect.left < 0 ||
+                        bestRect.right > window.innerWidth;
+
+                    if (offScreen) {
+                        try { best.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {}
+                    }
+                }
+
+                safeFocus(best);
+                return true;
+            }
+            return false;
+        }
+
+        // Position of an element in the cached movie row list, or -1
+        function indexInRow(el) {
+            if (!el || tvRowItems.length === 0) return -1;
+            let idx = tvRowItems.indexOf(el);
+            if (idx !== -1) return idx;
+            const item = el.closest && el.closest(".subsource-movie-card, .tv-load-more-btn");
+            return item ? tvRowItems.indexOf(item) : -1;
+        }
+
+        document.addEventListener("keydown", (e) => {
+            let dir = null;
+            if (e.key === "ArrowRight" || e.keyCode === 39) dir = "right";
+            else if (e.key === "ArrowLeft" || e.keyCode === 37) dir = "left";
+            else if (e.key === "ArrowDown" || e.keyCode === 40) dir = "down";
+            else if (e.key === "ArrowUp" || e.keyCode === 38) dir = "up";
+            if (!dir) return;
+
+            const ae = document.activeElement;
+            if (ae && ae.tagName === "TEXTAREA") return;
+            if (ae && ae.tagName === "INPUT") {
+                const t = (ae.getAttribute("type") || "text").toLowerCase();
+                if (dir === "left" || dir === "right") return;
+                if (t === "number" || t === "range") return;
+            }
+
+            const now = performance.now();
+            if (e.repeat && now - navLastKeyTime < 60) {
+                e.preventDefault();
+                return;
+            }
+            navLastKeyTime = now;
+
+            // FAST PATH: Left/Right inside the movie row uses the cached card
+            // list. No DOM search and no layout reads, so a held key stays smooth.
+            if (dir === "left" || dir === "right") {
+                const rowIdx = indexInRow(ae);
+
+                if (rowIdx !== -1) {
+                    const nextIdx = dir === "right" ? rowIdx + 1 : rowIdx - 1;
+                    const next = tvRowItems[nextIdx];
+
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+
+                    if (next) {
+                        safeFocus(next);
+                        setFocusedCard(next);
+                        scrollIndexIntoViewNoReflow(nextIdx);
+                    }
+                    return;
+                }
+            }
+
+            if (spatialNavigate(dir)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+
+        // =========================================================
+        // SUBTITLE RELEASE CARDS FOCUSABLE (Patch 2)
+        // =========================================================
+
+        function makeSubCardsFocusable() {
+            if (!subListContainer) return;
+            const cards = subListContainer.querySelectorAll(".subsource-sub-card");
+            for (let i = 0; i < cards.length; i++) {
+                const card = cards[i];
+                if (!card.hasAttribute("tabindex")) {
+                    card.setAttribute("tabindex", "0");
+                }
+            }
+        }
+
+        if (subListContainer) {
+            makeSubCardsFocusable();
+            new MutationObserver(makeSubCardsFocusable)
+                .observe(subListContainer, { childList: true, subtree: true });
+
+            subListContainer.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) {
+                    const card = e.target.closest(".subsource-sub-card");
+                    if (card) {
+                        e.preventDefault();
+                        card.click();
+                    }
+                }
+            });
         }
 
         // 1. BULLETPROOF RELOAD APP FOR TV WEBVIEW + SERVICE WORKER
@@ -147,18 +366,39 @@
 
         if (recentChipsContainer) {
             sanitizeRecentChipsForTv();
-            new MutationObserver(sanitizeRecentChipsForTv).observe(recentChipsContainer, { childList: true, subtree: true });
+            new MutationObserver(sanitizeRecentChipsForTv)
+                .observe(recentChipsContainer, { childList: true, subtree: true });
         }
 
-        // 3. HORIZONTAL SWIPING MOVIE CARDS (5 AT A TIME + LOAD MORE + ZERO-REFLOW MATH)
-        const TV_CARD_BATCH_SIZE = 5;
+        // 3. HORIZONTAL SWIPING MOVIE CARDS (8 AT A TIME + LOAD MORE + ZERO-REFLOW MATH)
+        const TV_CARD_BATCH_SIZE = 8;   // was 5
         const CARD_STRIDE_PX = 226;
+        const CARD_WIDTH_PX = 210;
+
+        // true: the row glides to the next card with the browser's own smooth
+        // scroll. false: it jumps instantly (use this if the glide ever looks bad).
+        const TV_SMOOTH_ROW_SCROLL = true;
+
         let tvExtraCardQueue = [];
         let tvRowItems = [];
         let tvActiveCard = null;
         let tvIsMutatingCards = false;
         let tvLastKeyTime = 0;
         let cachedRowWidth = 1192;
+
+        // Where the row is heading (not where it is right now). Moves are
+        // worked out from this, so quick repeated presses keep going the right way.
+        let rowTargetLeft = 0;
+        let rowResyncTimer = 0;
+
+        // Watches the movie row for NEW result sets. It must ignore the
+        // changes this script makes itself (see discardOwnMutations).
+        let capObserver = null;
+
+        function discardOwnMutations() {
+            if (!capObserver) return;
+            try { capObserver.takeRecords(); } catch (_) {}
+        }
 
         function suspendCardImage(card) {
             const img = card.querySelector("img");
@@ -180,18 +420,50 @@
             img.setAttribute("loading", "eager");
         }
 
+        function moveRowTo(left) {
+            if (!movieResultsContainer) return;
+
+            if (TV_SMOOTH_ROW_SCROLL && typeof movieResultsContainer.scrollTo === "function") {
+                try {
+                    movieResultsContainer.scrollTo({ left: left, top: 0, behavior: "smooth" });
+                    return;
+                } catch (_) {}
+            }
+
+            movieResultsContainer.scrollLeft = left;
+        }
+
+        // After the glide ends, learn where the row really is (the browser may
+        // have stopped earlier, at the end of the row).
+        function scheduleRowResync() {
+            clearTimeout(rowResyncTimer);
+            rowResyncTimer = setTimeout(() => {
+                if (movieResultsContainer) {
+                    rowTargetLeft = movieResultsContainer.scrollLeft;
+                }
+            }, 350);
+        }
+
         function scrollIndexIntoViewNoReflow(index) {
             if (!movieResultsContainer || index < 0) return;
             const viewW = cachedRowWidth || 1192;
             const itemLeft = index * CARD_STRIDE_PX;
-            const itemRight = itemLeft + 210;
-            const curScroll = movieResultsContainer.scrollLeft;
+            const itemRight = itemLeft + CARD_WIDTH_PX;
 
-            if (itemRight > curScroll + viewW - 24) {
-                movieResultsContainer.scrollLeft = Math.max(0, itemRight - viewW + 28);
-            } else if (itemLeft < curScroll + 16) {
-                movieResultsContainer.scrollLeft = Math.max(0, itemLeft - 16);
+            let target = rowTargetLeft;
+
+            if (itemRight > target + viewW - 24) {
+                target = Math.max(0, itemRight - viewW + 28);
+            } else if (itemLeft < target + 16) {
+                target = Math.max(0, itemLeft - 16);
             }
+
+            // Already in view: nothing to scroll
+            if (target === rowTargetLeft) return;
+
+            rowTargetLeft = target;
+            moveRowTo(target);
+            scheduleRowResync();
         }
 
         function setFocusedCard(item) {
@@ -271,6 +543,9 @@
                 }
             } finally {
                 tvIsMutatingCards = false;
+                // These changes are ours. Do not let the observer treat them
+                // as a new result set (that reset the row and lost the queue).
+                discardOwnMutations();
             }
         }
 
@@ -280,6 +555,8 @@
             try {
                 tvExtraCardQueue = [];
                 tvActiveCard = null;
+                clearTimeout(rowResyncTimer);
+                rowTargetLeft = 0;
                 movieResultsContainer.scrollLeft = 0;
 
                 const existingMore = movieResultsContainer.querySelector(".tv-load-more-btn");
@@ -302,14 +579,25 @@
                 renderLoadMoreCardIfNeeded();
             } finally {
                 tvIsMutatingCards = false;
+                discardOwnMutations();
             }
+        }
+
+        // Patch 3: debounce card cap so rapid DOM mutations don't stall the UI
+        let capScheduled = false;
+        function scheduleCardCap() {
+            if (capScheduled) return;
+            capScheduled = true;
+            requestAnimationFrame(() => {
+                capScheduled = false;
+                if (!tvIsMutatingCards) applyTvHorizontalCardCap();
+            });
         }
 
         if (movieResultsContainer) {
             applyTvHorizontalCardCap();
-            new MutationObserver(() => {
-                if (!tvIsMutatingCards) applyTvHorizontalCardCap();
-            }).observe(movieResultsContainer, { childList: true, subtree: false });
+            capObserver = new MutationObserver(scheduleCardCap);
+            capObserver.observe(movieResultsContainer, { childList: true, subtree: false });
 
             movieResultsContainer.addEventListener("focusin", (e) => {
                 const item = e.target.closest(".subsource-movie-card, .tv-load-more-btn");
@@ -326,8 +614,9 @@
             });
         }
 
-        // 4. COMPLETE DETERMINISTIC D-PAD ROUTER FOR ALL TOP BARS & VIEWS
-        // Eliminates stuck focus on Manual SRT / Custom Prompt / API Key / Search!
+        // 4. LEGACY D-PAD HANDLERS
+        // Kept for Enter/Space/repeat sanity, but arrows are neutralized by
+        // the capture-phase spatial navigator above.
         const navButtons = [tabSearch, tabManual, pillPrompt, pillApi, pillMenu].filter(Boolean);
         const styleButtons = Array.from(document.querySelectorAll(".tv-style-chip"));
 
