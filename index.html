@@ -66,7 +66,7 @@
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=14">
+    <link rel="stylesheet" href="./css/tv.css?v=15">
     <link rel="preconnect" href="https://challenges.cloudflare.com">
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
@@ -625,18 +625,31 @@
 <!-- SERVICE WORKER -->
 <script>
     if ("serviceWorker" in navigator) {
-        window.addEventListener("load", function () {
-            var registerSw = function () {
+        if (document.documentElement.classList.contains("tv-mode")) {
+            navigator.serviceWorker.getRegistrations()
+                .then(function (regs) {
+                    regs.forEach(function (reg) { reg.unregister(); });
+                })
+                .catch(function () {});
+
+            if (window.caches && typeof window.caches.keys === "function") {
+                window.caches.keys()
+                    .then(function (keys) {
+                        keys.forEach(function (key) {
+                            if (key.indexOf("shitsub-media-") === 0) {
+                                window.caches.delete(key);
+                            }
+                        });
+                    })
+                    .catch(function () {});
+            }
+        } else {
+            window.addEventListener("load", function () {
                 navigator.serviceWorker.register("./sw.js").catch(function (error) {
                     console.error("Service worker registration failed:", error);
                 });
-            };
-            if (document.documentElement.classList.contains("tv-mode")) {
-                setTimeout(registerSw, 5000);
-            } else {
-                registerSw();
-            }
-        });
+            });
+        }
     }
 </script>
 
@@ -652,7 +665,7 @@
 <script src="./js/zip-reader.js?v=1"></script>
 <script src="./js/subsource.js?v=6"></script>
 <script src="./js/app.js?v=30"></script>
-<script src="./js/tv-ui.js?v=14"></script>
+<script src="./js/tv-ui.js?v=15"></script>
 
 </body>
 </html>
