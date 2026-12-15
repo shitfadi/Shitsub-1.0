@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Stylesheet (v11 - Horizontal Swipe + Zero Jitter)
+   SHITSUB - Google TV Mode Stylesheet (v12 - Final Fix: Zero Yellow Line, Zero Stuck Focus)
    Scoped strictly to html.tv-mode so phone/web stays untouched
    ========================================================= */
 
@@ -12,15 +12,28 @@ html.tv-mode body {
     text-rendering: optimizeSpeed;
 }
 
-/* Kill ALL transitions, animations, shadows, and backdrop blurs on TV */
+/* Kill ALL native Android orange/yellow focus rings, tap highlights, transitions, animations & blurs */
 html.tv-mode *,
 html.tv-mode *::before,
 html.tv-mode *::after {
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent !important;
     transition: none !important;
     animation: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
+}
+
+/* Keep invisible Turnstile box completely out of layout & focus flow */
+html.tv-mode #cfTurnstileBox {
+    position: fixed !important;
+    left: -9999px !important;
+    top: -9999px !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
 }
 
 /* Hide mobile-only & unwanted elements on TV */
@@ -56,7 +69,7 @@ html.tv-mode #menuBackdrop.open {
     background: rgba(0, 0, 0, 0.72) !important;
 }
 
-/* Exclusive TV Views scoped to .app (avoids full-document style invalidation) */
+/* Exclusive TV Views scoped to .app */
 html.tv-mode .app.tv-view-manual #subsourceCard,
 html.tv-mode .app.tv-view-prompt #subsourceCard,
 html.tv-mode .app.tv-view-prompt #manualUploadCard,
@@ -184,7 +197,7 @@ html.tv-mode .tv-quick-bar {
 html.tv-mode .tv-pill-btn {
     background: transparent;
     color: #c2cfc8;
-    border: 1.5px solid transparent;
+    border: 2px solid transparent;
     border-radius: 999px;
     padding: 6px 13px;
     font-size: 12.5px;
@@ -222,7 +235,7 @@ html.tv-mode .tv-style-label {
 html.tv-mode .tv-style-chip {
     background: #131a16;
     color: #c2cfc8;
-    border: 1.5px solid rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.1);
     border-radius: 999px;
     padding: 5px 14px;
     font-size: 12.5px;
@@ -304,12 +317,18 @@ html.tv-mode .subsource-search-capsule {
     border-radius: 999px;
     padding: 4px 6px 4px 16px;
     background: #141c18 !important;
-    border: 1.5px solid rgba(184, 247, 200, 0.35) !important;
+    border: 2px solid rgba(184, 247, 200, 0.35) !important;
+}
+
+html.tv-mode .subsource-search-capsule:focus-within {
+    border-color: #b8f7c8 !important;
+    background: #19241e !important;
 }
 
 html.tv-mode #subsourceQuery {
     font-size: 16px;
     color: #ffffff;
+    border: none !important;
 }
 
 html.tv-mode .subsource-search-submit {
@@ -319,7 +338,7 @@ html.tv-mode .subsource-search-submit {
     font-weight: 700;
     background: #b8f7c8;
     color: #0b0f0d;
-    border: none;
+    border: 2px solid #b8f7c8;
 }
 
 /* RECENT SEARCH CHIPS */
@@ -332,6 +351,7 @@ html.tv-mode .subsource-recent-chip {
     font-size: 12px;
     padding: 5px 12px;
     border-radius: 999px;
+    border: 2px solid rgba(255, 255, 255, 0.12);
 }
 
 html.tv-mode #subsourceRecentChips .subsource-recent-remove,
@@ -344,7 +364,12 @@ html.tv-mode #subsourceRecentChips [title*="Delete" i] {
     display: none !important;
 }
 
-/* HORIZONTAL SWIPING MOVIE CARDS ROW (fixed geometry, zero reflow math in JS) */
+/* HORIZONTAL SWIPING MOVIE CARDS ROW
+   Hide completely when empty so WebView NEVER focuses an empty overflow-x container! */
+html.tv-mode #subsourceMovieResults:empty {
+    display: none !important;
+}
+
 html.tv-mode #subsourceMovieResults.subsource-movie-grid {
     display: flex !important;
     flex-direction: row !important;
@@ -378,12 +403,9 @@ html.tv-mode #subsourceMovieResults .subsource-movie-card {
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card:focus,
-html.tv-mode #subsourceMovieResults .subsource-movie-card:focus-visible,
 html.tv-mode #subsourceMovieResults .subsource-movie-card.tv-card-focused {
     background: #1c2c23 !important;
     border-color: #b8f7c8 !important;
-    outline: none !important;
-    transform: none !important;
 }
 
 html.tv-mode #subsourceMovieResults .subsource-movie-card img {
@@ -428,12 +450,9 @@ html.tv-mode #subsourceMovieResults .tv-load-more-btn .tv-load-more-sub {
     color: #8fa397;
 }
 
-html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus,
-html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus-visible {
+html.tv-mode #subsourceMovieResults .tv-load-more-btn:focus {
     background: #1c2c23 !important;
     border: 2.5px solid #b8f7c8 !important;
-    outline: none !important;
-    transform: none !important;
 }
 
 /* CONTENT-VISIBILITY FOR LONG SUBTITLE RELEASE LISTS */
@@ -463,17 +482,14 @@ html.tv-mode #translateBtn.translate-btn {
     letter-spacing: 0.01em;
     background: #15211b !important;
     color: #b8f7c8 !important;
-    border: 1.5px solid rgba(184, 247, 200, 0.5) !important;
+    border: 2px solid rgba(184, 247, 200, 0.5) !important;
     cursor: pointer;
 }
 
-html.tv-mode #translateBtn.translate-btn:focus,
-html.tv-mode #translateBtn.translate-btn:focus-visible {
+html.tv-mode #translateBtn.translate-btn:focus {
     background: #b8f7c8 !important;
     color: #0b0f0d !important;
-    border-color: #b8f7c8 !important;
-    outline: 2.5px solid #ffffff !important;
-    outline-offset: 2px;
+    border-color: #ffffff !important;
 }
 
 html.tv-mode #translateBtn.translate-btn:disabled {
@@ -482,17 +498,28 @@ html.tv-mode #translateBtn.translate-btn:disabled {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* INSTANT ZERO-LAG MINT FOCUS RING FOR CONTROLS (no :hover fighting focus) */
+/* CLEAN BORDER-ONLY FOCUS STATE FOR INTERACTIVE CONTROLS (ZERO NATIVE ORANGE OUTLINE) */
 html.tv-mode button:focus,
-html.tv-mode button:focus-visible,
-html.tv-mode input:focus-visible,
-html.tv-mode textarea:focus-visible,
-html.tv-mode .subsource-sub-card:focus-within,
 html.tv-mode .tv-pill-btn:focus,
 html.tv-mode .tv-style-chip:focus,
-html.tv-mode .subsource-recent-chip:focus {
-    outline: 2.5px solid #b8f7c8 !important;
-    outline-offset: 2px;
+html.tv-mode .subsource-recent-chip:focus,
+html.tv-mode .subsource-mini-btn:focus,
+html.tv-mode .menu-item:focus,
+html.tv-mode .menu-close:focus {
     border-color: #b8f7c8 !important;
-    transform: none !important;
+    background: #1c2c23 !important;
+    color: #ffffff !important;
+}
+
+html.tv-mode .subsource-search-submit:focus {
+    background: #ffffff !important;
+    color: #0b0f0d !important;
+    border-color: #b8f7c8 !important;
+}
+
+html.tv-mode input[type="file"]:focus,
+html.tv-mode input[type="password"]:focus,
+html.tv-mode input[type="number"]:focus,
+html.tv-mode textarea:focus {
+    border-color: #b8f7c8 !important;
 }
