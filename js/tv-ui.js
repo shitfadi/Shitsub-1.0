@@ -1,19 +1,21 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v15 - Zero Freeze / Pro Optimized)
+   SHITSUB - Google TV Mode Controller (v17 - Zero Animation, Future-Proof)
    ---------------------------------------------------------
-   Fixes:
-   1. Synchronous 5-card poster cap (stops 25+ off-screen images from
-      decoding right after search, cutting the 5-10s post-search lag).
-   2. O(1) Up/Down fast path inside #subsourceSubList + inner buttons
-      set to tabindex="-1" (eliminates the complete freeze when pressing
-      Up/Down continuously through subtitle releases).
-   3. Manual SRT File Manager return recovery: restores WebView D-pad
-      focus cleanly on change, window focus, and visibilitychange, and
-      never blocks Left/Right on input[type="file"].
-   4. Filtered spatial navigator skips hidden mobile sections and uses
-      strict repeat throttling so slow TV CPUs never queue key floods.
-   5. Safe fallbacks for getCustomPromptKey / getPresetStorageKey and
-      removal of all redundant legacy arrow-key listeners.
+   Changes in v17:
+   1. ZERO animations: instant scrollLeft jumps (no smooth-scroll glide,
+      no resync timers, no will-change GPU layer bloat).
+   2. TV Series fix: Up/Down exits Season & Episode number inputs so
+      D-pad never gets trapped inside input[type="number"].
+   3. Smart TV Back button: backs out of selected movie subtitles
+      before exiting the app.
+   4. DPAD_CENTER (keyCode 23) works reliably on buttons, links, and
+      Manual SRT file input.
+   5. Auto-focus on Multi-SRT ZIP picker and Translation Complete
+      Download button.
+   6. Memory cleanup: clears detached movie/subtitle queues when hidden
+      so low-RAM TVs never leak DOM nodes across searches.
+   7. 12s search-stall watchdog shows Retry/Manual fallback if SubSource
+      or Turnstile hangs.
    ========================================================= */
 
 (function () {
@@ -33,6 +35,8 @@
         const pillApi = document.getElementById("tvPillApi");
         const pillMenu = document.getElementById("tvPillMenu");
 
+        const subsourceCard = document.getElementById("subsourceCard");
+        const manualUploadCard = document.getElementById("manualUploadCard");
         const promptDrawer = document.getElementById("tvPromptDrawer");
         const apiDrawer = document.getElementById("tvApiDrawer");
 
@@ -61,16 +65,25 @@
         const reloadBtn = document.getElementById("reloadBtn");
         const recentChipsContainer = document.getElementById("subsourceRecentChips");
         const movieResultsContainer = document.getElementById("subsourceMovieResults");
+        const selectionArea = document.getElementById("subsourceSelectionArea");
+        const changeTitleBtn = document.getElementById("subsourceChangeTitleBtn");
+        const srtPicker = document.getElementById("subsourceSrtPicker");
+        const srtChoiceList = document.getElementById("subsourceSrtChoiceList");
         const subListContainer = document.getElementById("subsourceSubList");
         const searchQueryInput = document.getElementById("subsourceQuery");
         const srtFileInput = document.getElementById("srtFile");
         const translateBtn = document.getElementById("translateBtn");
+        const resultCard = document.getElementById("resultCard");
+        const downloadBtn = document.getElementById("downloadBtn");
 
+        const navButtons = [tabSearch, tabManual, pillPrompt, pillApi, pillMenu].filter(Boolean);
         const styleButtons = Array.from(document.querySelectorAll(".tv-style-chip"));
 
         let currentView = "";
         let overlayHistoryPushed = false;
         let waitingForFilePicker = false;
+        let isFixingFocus = false;
+        let lastSelectClickTime = 0;
 
         if (quickBar) quickBar.hidden = false;
         if (styleStrip) styleStrip.hidden = false;
@@ -79,7 +92,8 @@
         [
             movieResultsContainer,
             subListContainer,
-            document.getElementById("subsourceCard"),
+            subsourceCard,
+            manualUploadCard,
             document.getElementById("cfTurnstileBox")
         ].forEach((el) => {
             if (el) el.setAttribute("tabindex", "-1");
@@ -116,31 +130,38 @@
             return Boolean(el && !el.hidden && el.offsetParent !== null);
         }
 
+        // Instant vertical viewport adjustment (zero animation)
+        function scrollElementIntoViewInstant(el) {
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            const margin = 48;
+            if (rect.bottom > window.innerHeight - margin) {
+                window.scrollBy(0, rect.bottom - window.innerHeight + margin + 24);
+            } else if (rect.top < margin) {
+                window.scrollBy(0, rect.top - margin - 24);
+            }
+        }
+
         // =========================================================
-        // 1. HORIZONTAL MOVIE ROW (5-CARD SYNC CAP + SMOOTH SWIPE)
+        // 1. HORIZONTAL MOVIE ROW (5-CARD SYNC CAP + INSTANT SCROLL)
         // =========================================================
         const TV_CARD_BATCH_SIZE = 5;
         const CARD_STRIDE_PX = 226;
         const CARD_WIDTH_PX = 210;
-        const TV_SMOOTH_ROW_SCROLL = true;
 
         let tvExtraCardQueue = [];
         let tvRowItems = [];
         let tvActiveCard = null;
         let tvIsMutatingCards = false;
         let cachedRowWidth = 1192;
-        let rowTargetLeft = 0;
-        let rowResyncTimer = 0;
         let capObserver = null;
 
-        function discardOwnMutations() {
+        function discardOwnMovieMutations() {
             if (!capObserver) return;
             try { capObserver.takeRecords(); } catch (_) {}
         }
 
         function resetMovieRowScroll() {
-            clearTimeout(rowResyncTimer);
-            rowTargetLeft = 0;
             if (movieResultsContainer) {
                 movieResultsContainer.scrollLeft = 0;
             }
@@ -166,43 +187,19 @@
             img.setAttribute("loading", "eager");
         }
 
-        function moveRowTo(left) {
-            if (!movieResultsContainer) return;
-            if (TV_SMOOTH_ROW_SCROLL && typeof movieResultsContainer.scrollTo === "function") {
-                try {
-                    movieResultsContainer.scrollTo({ left: left, top: 0, behavior: "smooth" });
-                    return;
-                } catch (_) {}
-            }
-            movieResultsContainer.scrollLeft = left;
-        }
-
-        function scheduleRowResync() {
-            clearTimeout(rowResyncTimer);
-            rowResyncTimer = setTimeout(() => {
-                if (movieResultsContainer) {
-                    rowTargetLeft = movieResultsContainer.scrollLeft;
-                }
-            }, 350);
-        }
-
-        function scrollIndexIntoViewNoReflow(index) {
+        // Pure instant horizontal scroll (zero animation, zero layout reflow)
+        function scrollIndexIntoViewInstant(index) {
             if (!movieResultsContainer || index < 0) return;
             const viewW = cachedRowWidth || 1192;
             const itemLeft = index * CARD_STRIDE_PX;
             const itemRight = itemLeft + CARD_WIDTH_PX;
+            const cur = movieResultsContainer.scrollLeft;
 
-            let target = rowTargetLeft;
-            if (itemRight > target + viewW - 24) {
-                target = Math.max(0, itemRight - viewW + 28);
-            } else if (itemLeft < target + 16) {
-                target = Math.max(0, itemLeft - 16);
+            if (itemRight > cur + viewW - 24) {
+                movieResultsContainer.scrollLeft = Math.max(0, itemRight - viewW + 28);
+            } else if (itemLeft < cur + 16) {
+                movieResultsContainer.scrollLeft = Math.max(0, itemLeft - 16);
             }
-
-            if (target === rowTargetLeft) return;
-            rowTargetLeft = target;
-            moveRowTo(target);
-            scheduleRowResync();
         }
 
         function setFocusedCard(item) {
@@ -278,15 +275,14 @@
                     const newIdx = tvRowItems.indexOf(nextBatch[0]);
                     safeFocus(nextBatch[0]);
                     setFocusedCard(nextBatch[0]);
-                    scrollIndexIntoViewNoReflow(newIdx);
+                    scrollIndexIntoViewInstant(newIdx);
                 }
             } finally {
                 tvIsMutatingCards = false;
-                discardOwnMutations();
+                discardOwnMovieMutations();
             }
         }
 
-        // Runs SYNCHRONOUSLY in the MutationObserver microtask so cards 6+ never start decoding images!
         function applyTvHorizontalCardCap() {
             if (!movieResultsContainer || tvIsMutatingCards) return;
             tvIsMutatingCards = true;
@@ -315,7 +311,7 @@
                 renderLoadMoreCardIfNeeded();
             } finally {
                 tvIsMutatingCards = false;
-                discardOwnMutations();
+                discardOwnMovieMutations();
             }
         }
 
@@ -326,12 +322,21 @@
             });
             capObserver.observe(movieResultsContainer, { childList: true, subtree: false });
 
+            // Release detached cards when results container is cleared/hidden
+            new MutationObserver(() => {
+                if (movieResultsContainer.hidden && movieResultsContainer.childElementCount === 0) {
+                    tvExtraCardQueue = [];
+                    tvRowItems = [];
+                    tvActiveCard = null;
+                }
+            }).observe(movieResultsContainer, { attributes: true, attributeFilter: ["hidden"] });
+
             movieResultsContainer.addEventListener("focusin", (e) => {
                 const item = e.target.closest(".subsource-movie-card, .tv-load-more-btn");
                 if (!item) return;
                 setFocusedCard(item);
                 const idx = tvRowItems.indexOf(item);
-                if (idx !== -1) scrollIndexIntoViewNoReflow(idx);
+                if (idx !== -1) scrollIndexIntoViewInstant(idx);
             });
 
             movieResultsContainer.addEventListener("focusout", (e) => {
@@ -342,80 +347,222 @@
         }
 
         // =========================================================
-        // 2. SUBTITLE RELEASE LIST: CACHED O(1) VERTICAL FAST PATH
-        // Eliminates the complete freeze on rapid Up/Down presses!
+        // 2. TV-ONLY SUBTITLE RELEASE CAP (6 AT A TIME + LOAD MORE)
         // =========================================================
-        let tvSubCards = [];
-        let tvActiveSubCard = null;
+        const TV_SUB_BATCH_SIZE = 6;
+        let tvExtraSubQueue = [];
+        let tvSubItems = [];
+        let tvTotalSubCount = 0;
+        let tvActiveSubItem = null;
+        let tvIsMutatingSubs = false;
         let tvSubObserver = null;
 
-        function setFocusedSubCard(card) {
-            if (tvActiveSubCard && tvActiveSubCard !== card) {
-                tvActiveSubCard.classList.remove("tv-sub-focused");
+        function discardOwnSubMutations() {
+            if (!tvSubObserver) return;
+            try { tvSubObserver.takeRecords(); } catch (_) {}
+        }
+
+        function setFocusedSubItem(el) {
+            if (tvActiveSubItem && tvActiveSubItem !== el) {
+                tvActiveSubItem.classList.remove("tv-sub-focused");
             }
-            tvActiveSubCard = card || null;
-            if (tvActiveSubCard) {
-                tvActiveSubCard.classList.add("tv-sub-focused");
+            tvActiveSubItem = el || null;
+            if (tvActiveSubItem) {
+                tvActiveSubItem.classList.add("tv-sub-focused");
             }
         }
 
-        function refreshSubCardsCache() {
+        function prepSubCardForTv(card) {
+            if (card.getAttribute("tabindex") !== "0") {
+                card.setAttribute("tabindex", "0");
+            }
+            const innerBtns = card.querySelectorAll("button, a");
+            for (let j = 0; j < innerBtns.length; j++) {
+                if (innerBtns[j].getAttribute("tabindex") !== "-1") {
+                    innerBtns[j].setAttribute("tabindex", "-1");
+                }
+            }
+        }
+
+        function refreshSubItemsCache() {
             if (!subListContainer) {
-                tvSubCards = [];
+                tvSubItems = [];
                 return;
             }
-            const cards = Array.from(subListContainer.querySelectorAll(".subsource-sub-card"));
-            for (let i = 0; i < cards.length; i++) {
-                const card = cards[i];
-                if (card.getAttribute("tabindex") !== "0") {
-                    card.setAttribute("tabindex", "0");
-                }
-                // Make child buttons non-focusable so Up/Down never traps between card and inner button
-                const innerBtns = card.querySelectorAll("button, a");
-                for (let j = 0; j < innerBtns.length; j++) {
-                    if (innerBtns[j].getAttribute("tabindex") !== "-1") {
-                        innerBtns[j].setAttribute("tabindex", "-1");
-                    }
-                }
+            tvSubItems = Array.from(subListContainer.querySelectorAll(".subsource-sub-card, .tv-sub-load-more-btn"));
+        }
+
+        function renderSubCountAndMoreButton() {
+            if (!subListContainer) return;
+
+            const oldBar = subListContainer.querySelector(".tv-sub-count-bar");
+            if (oldBar) oldBar.remove();
+            const oldBtn = subListContainer.querySelector(".tv-sub-load-more-btn");
+            if (oldBtn) oldBtn.remove();
+
+            const shownCards = subListContainer.querySelectorAll(".subsource-sub-card").length;
+            if (shownCards === 0) {
+                refreshSubItemsCache();
+                return;
             }
-            tvSubCards = cards;
-            if (tvSubObserver) {
-                try { tvSubObserver.takeRecords(); } catch (_) {}
+
+            if (tvTotalSubCount > TV_SUB_BATCH_SIZE) {
+                const countBar = document.createElement("div");
+                countBar.className = "tv-sub-count-bar";
+                countBar.textContent = `Showing ${shownCards} of ${tvTotalSubCount} subtitle releases`;
+                subListContainer.insertBefore(countBar, subListContainer.firstChild);
+            }
+
+            if (tvExtraSubQueue.length > 0) {
+                const remaining = tvExtraSubQueue.length;
+                const nextCount = Math.min(TV_SUB_BATCH_SIZE, remaining);
+                const moreSubBtn = document.createElement("button");
+                moreSubBtn.type = "button";
+                moreSubBtn.className = "tv-sub-load-more-btn";
+                moreSubBtn.setAttribute("tabindex", "0");
+                moreSubBtn.textContent = `Load More Subtitles (+${nextCount} of ${remaining} more)`;
+
+                moreSubBtn.addEventListener("click", (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    appendNextSubBatch();
+                });
+
+                subListContainer.appendChild(moreSubBtn);
+            }
+
+            refreshSubItemsCache();
+        }
+
+        function appendNextSubBatch() {
+            if (!subListContainer || tvExtraSubQueue.length === 0) return;
+            tvIsMutatingSubs = true;
+            try {
+                const oldBtn = subListContainer.querySelector(".tv-sub-load-more-btn");
+                if (oldBtn) oldBtn.remove();
+
+                const nextBatch = tvExtraSubQueue.splice(0, TV_SUB_BATCH_SIZE);
+                const frag = document.createDocumentFragment();
+                nextBatch.forEach((card) => {
+                    prepSubCardForTv(card);
+                    frag.appendChild(card);
+                });
+
+                subListContainer.appendChild(frag);
+                renderSubCountAndMoreButton();
+
+                if (nextBatch[0]) {
+                    safeFocus(nextBatch[0]);
+                    setFocusedSubItem(nextBatch[0]);
+                    scrollElementIntoViewInstant(nextBatch[0]);
+                }
+            } finally {
+                tvIsMutatingSubs = false;
+                discardOwnSubMutations();
             }
         }
 
-        function scrollElementIntoViewFast(el) {
-            if (!el) return;
-            const rect = el.getBoundingClientRect();
-            const margin = 48;
-            if (rect.bottom > window.innerHeight - margin) {
-                window.scrollBy(0, rect.bottom - window.innerHeight + margin + 24);
-            } else if (rect.top < margin) {
-                window.scrollBy(0, rect.top - margin - 24);
+        function applyTvSubListCap() {
+            if (!subListContainer || tvIsMutatingSubs) return;
+            tvIsMutatingSubs = true;
+            try {
+                tvExtraSubQueue = [];
+                tvActiveSubItem = null;
+
+                const oldBar = subListContainer.querySelector(".tv-sub-count-bar");
+                if (oldBar) oldBar.remove();
+                const oldBtn = subListContainer.querySelector(".tv-sub-load-more-btn");
+                if (oldBtn) oldBtn.remove();
+
+                const allSubs = Array.from(subListContainer.querySelectorAll(".subsource-sub-card"));
+                tvTotalSubCount = allSubs.length;
+
+                allSubs.forEach((card, idx) => {
+                    if (idx >= TV_SUB_BATCH_SIZE) {
+                        card.remove();
+                        tvExtraSubQueue.push(card);
+                        return;
+                    }
+                    prepSubCardForTv(card);
+                });
+
+                renderSubCountAndMoreButton();
+            } finally {
+                tvIsMutatingSubs = false;
+                discardOwnSubMutations();
             }
         }
 
         if (subListContainer) {
-            refreshSubCardsCache();
-            tvSubObserver = new MutationObserver(refreshSubCardsCache);
+            applyTvSubListCap();
+            tvSubObserver = new MutationObserver(() => {
+                if (!tvIsMutatingSubs) applyTvSubListCap();
+            });
             tvSubObserver.observe(subListContainer, { childList: true, subtree: false });
 
             subListContainer.addEventListener("focusin", (e) => {
-                const card = e.target.closest(".subsource-sub-card");
-                if (card) setFocusedSubCard(card);
+                const item = e.target.closest(".subsource-sub-card, .tv-sub-load-more-btn");
+                if (item) setFocusedSubItem(item);
             });
 
             subListContainer.addEventListener("focusout", (e) => {
                 if (!subListContainer.contains(e.relatedTarget)) {
-                    setFocusedSubCard(null);
+                    setFocusedSubItem(null);
                 }
             });
         }
 
+        // Auto-reveal subtitles on selection & release detached subtitle queue when hidden
+        if (selectionArea) {
+            new MutationObserver(() => {
+                if (selectionArea.hidden) {
+                    tvExtraSubQueue = [];
+                    tvSubItems = [];
+                    tvActiveSubItem = null;
+                    return;
+                }
+                if (currentView === "search") {
+                    pushOverlayHistory();
+                    setTimeout(() => {
+                        if (selectionArea.hidden) return;
+                        if (tvSubItems.length === 0 && subListContainer) {
+                            applyTvSubListCap();
+                        }
+                        if (tvSubItems.length > 0 && isVisible(tvSubItems[0])) {
+                            scrollElementIntoViewInstant(tvSubItems[0]);
+                        }
+                    }, 120);
+                }
+            }).observe(selectionArea, { attributes: true, attributeFilter: ["hidden"] });
+        }
+
+        // Auto-focus first choice when Multi-SRT ZIP picker opens
+        if (srtPicker && srtChoiceList) {
+            new MutationObserver(() => {
+                if (!srtPicker.hidden) {
+                    const firstChoice = srtChoiceList.querySelector("button, [tabindex='0']");
+                    if (firstChoice) {
+                        safeFocus(firstChoice);
+                        scrollElementIntoViewInstant(firstChoice);
+                    }
+                }
+            }).observe(srtPicker, { attributes: true, attributeFilter: ["hidden"] });
+        }
+
+        // Auto-focus Download button when Translation Complete card appears
+        if (resultCard && downloadBtn) {
+            new MutationObserver(() => {
+                if (isVisible(resultCard) && isVisible(downloadBtn)) {
+                    safeFocus(downloadBtn);
+                    scrollElementIntoViewInstant(resultCard);
+                }
+            }).observe(resultCard, { attributes: true, attributeFilter: ["style", "class", "hidden"] });
+        }
+
         // =========================================================
         // 3. SINGLE UNIFIED CAPTURE-PHASE D-PAD NAVIGATOR
-        // Fast paths for Movie Row (L/R) & Subtitle List (U/D),
-        // filtered spatial nav for everything else.
+        // O(1) Fast Paths for Nav Bar, Style Strip, Movie Row,
+        // Subtitle List, and Translate Button!
         // =========================================================
         let navLastKeyTime = 0;
 
@@ -435,7 +582,6 @@
                 if (el.getAttribute("aria-hidden") === "true") continue;
                 if (el.closest("[hidden]")) continue;
                 if (!menuOpen && el.closest(HIDDEN_MOBILE_ANCESTORS)) continue;
-                // Skip child elements inside subtitle cards (the card itself is the target)
                 const parentSub = el.parentElement && el.parentElement.closest(".subsource-sub-card");
                 if (parentSub) continue;
                 out.push(el);
@@ -505,7 +651,7 @@
                         bestRect.top < 16 ||
                         bestRect.bottom > window.innerHeight - 16;
                     if (offScreen) {
-                        scrollElementIntoViewFast(best);
+                        scrollElementIntoViewInstant(best);
                     }
                 }
                 safeFocus(best);
@@ -523,18 +669,21 @@
         }
 
         function indexInSubList(el) {
-            if (!el || tvSubCards.length === 0) return -1;
-            let idx = tvSubCards.indexOf(el);
+            if (!el || tvSubItems.length === 0) return -1;
+            let idx = tvSubItems.indexOf(el);
             if (idx !== -1) return idx;
-            const card = el.closest && el.closest(".subsource-sub-card");
-            return card ? tvSubCards.indexOf(card) : -1;
+            const item = el.closest && el.closest(".subsource-sub-card, .tv-sub-load-more-btn");
+            return item ? tvSubItems.indexOf(item) : -1;
         }
 
-        function triggerCardAction(card) {
+        function triggerSubCardAction(card) {
             if (!card) return;
-            // If a subtitle card contains an explicit action button, click it; otherwise click the card
+            if (card.classList.contains("tv-sub-load-more-btn")) {
+                card.click();
+                return;
+            }
             const btn = card.querySelector("button");
-            if (btn && card.classList.contains("subsource-sub-card")) {
+            if (btn) {
                 btn.click();
             } else {
                 card.click();
@@ -544,24 +693,35 @@
         document.addEventListener("keydown", (e) => {
             const code = e.keyCode;
             const key = e.key;
+            const ae = document.activeElement;
 
-            // Handle Enter / TV Select cleanly on custom focusable cards
+            // Reliable OK / Select / DPAD_CENTER handling across ALL TV buttons, links, file input & cards
             if (key === "Enter" || code === 13 || code === 23) {
-                const ae = document.activeElement;
-                if (ae) {
-                    const movieCard = ae.closest && ae.closest(".subsource-movie-card, .tv-load-more-btn");
-                    if (movieCard) {
-                        e.preventDefault();
-                        e.stopImmediatePropagation();
-                        movieCard.click();
-                        return;
-                    }
-                    const subCard = ae.closest && ae.closest(".subsource-sub-card");
-                    if (subCard) {
-                        e.preventDefault();
-                        e.stopImmediatePropagation();
-                        triggerCardAction(subCard);
-                        return;
+                if (!ae) return;
+                const movieCard = ae.closest && ae.closest(".subsource-movie-card, .tv-load-more-btn");
+                if (movieCard) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    movieCard.click();
+                    return;
+                }
+                const subItem = ae.closest && ae.closest(".subsource-sub-card, .tv-sub-load-more-btn");
+                if (subItem) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    triggerSubCardAction(subItem);
+                    return;
+                }
+                if (code === 23 && !ae.disabled) {
+                    const isFileInput = ae.tagName === "INPUT" && (ae.getAttribute("type") || "").toLowerCase() === "file";
+                    if (ae.tagName === "BUTTON" || ae.tagName === "A" || isFileInput) {
+                        const nowClick = performance.now();
+                        if (nowClick - lastSelectClickTime > 160) {
+                            lastSelectClickTime = nowClick;
+                            e.preventDefault();
+                            e.stopImmediatePropagation();
+                            ae.click();
+                        }
                     }
                 }
                 return;
@@ -574,19 +734,17 @@
             else if (key === "ArrowUp" || code === 38) dir = "up";
             if (!dir) return;
 
-            const ae = document.activeElement;
             if (ae && ae.tagName === "TEXTAREA") return;
             if (ae && ae.tagName === "INPUT") {
                 const t = (ae.getAttribute("type") || "text").toLowerCase();
-                // Allow full D-pad navigation off file/button/checkbox inputs!
+                // Only keep Left/Right inside text inputs; ALWAYS allow Up/Down so Season/Episode number inputs never trap!
                 const isTextEntry = t === "text" || t === "search" || t === "password" || t === "email" || t === "url" || t === "tel";
                 if (isTextEntry && (dir === "left" || dir === "right")) return;
-                if (t === "number" || t === "range") return;
+                if (t === "range" && (dir === "left" || dir === "right")) return;
             }
 
-            // Throttle held D-pad repeats so weak TV CPUs never back up the event queue
             const now = performance.now();
-            const minGap = (dir === "up" || dir === "down") ? 80 : 65;
+            const minGap = (dir === "up" || dir === "down") ? 75 : 60;
             if (e.repeat && now - navLastKeyTime < minGap) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
@@ -594,8 +752,28 @@
             }
             navLastKeyTime = now;
 
-            // FAST PATH 1: Left/Right inside Movie Row (O(1), zero layout reads)
+            // FAST PATH 1: Top Nav Bar Left/Right (O(1))
             if (dir === "left" || dir === "right") {
+                const navIdx = navButtons.indexOf(ae);
+                if (navIdx !== -1) {
+                    const nextNav = navButtons[dir === "right" ? navIdx + 1 : navIdx - 1];
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (nextNav) safeFocus(nextNav);
+                    return;
+                }
+
+                // FAST PATH 2: Style Strip Left/Right (O(1))
+                const styleIdx = styleButtons.indexOf(ae);
+                if (styleIdx !== -1) {
+                    const nextStyle = styleButtons[dir === "right" ? styleIdx + 1 : styleIdx - 1];
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (nextStyle) safeFocus(nextStyle);
+                    return;
+                }
+
+                // FAST PATH 3: Movie Row Left/Right (O(1), instant jump)
                 const rowIdx = indexInMovieRow(ae);
                 if (rowIdx !== -1) {
                     const nextIdx = dir === "right" ? rowIdx + 1 : rowIdx - 1;
@@ -605,27 +783,43 @@
                     if (next) {
                         safeFocus(next);
                         setFocusedCard(next);
-                        scrollIndexIntoViewNoReflow(nextIdx);
+                        scrollIndexIntoViewInstant(nextIdx);
                     }
                     return;
                 }
             }
 
-            // FAST PATH 2: Up/Down inside Subtitle Release List (O(1), zero querySelectorAll!)
+            // FAST PATH 4: Subtitle Release List Up/Down <-> Translate SRT (O(1))
             if (dir === "up" || dir === "down") {
                 const subIdx = indexInSubList(ae);
                 if (subIdx !== -1) {
                     const nextSubIdx = dir === "down" ? subIdx + 1 : subIdx - 1;
-                    if (nextSubIdx >= 0 && nextSubIdx < tvSubCards.length) {
-                        const targetCard = tvSubCards[nextSubIdx];
+                    if (nextSubIdx >= 0 && nextSubIdx < tvSubItems.length) {
+                        const targetItem = tvSubItems[nextSubIdx];
                         e.preventDefault();
                         e.stopImmediatePropagation();
-                        safeFocus(targetCard);
-                        setFocusedSubCard(targetCard);
-                        scrollElementIntoViewFast(targetCard);
+                        safeFocus(targetItem);
+                        setFocusedSubItem(targetItem);
+                        scrollElementIntoViewInstant(targetItem);
                         return;
                     }
-                    // At top or bottom edge of subtitle list: fall through to spatialNavigate once
+                    if (dir === "down" && translateBtn && !translateBtn.disabled && isVisible(translateBtn)) {
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        safeFocus(translateBtn);
+                        scrollElementIntoViewInstant(translateBtn);
+                        return;
+                    }
+                }
+
+                if (dir === "up" && ae === translateBtn && currentView === "search" && tvSubItems.length > 0 && isVisible(tvSubItems[tvSubItems.length - 1])) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    const lastSub = tvSubItems[tvSubItems.length - 1];
+                    safeFocus(lastSub);
+                    setFocusedSubItem(lastSub);
+                    scrollElementIntoViewInstant(lastSub);
+                    return;
                 }
             }
 
@@ -637,14 +831,12 @@
 
         // =========================================================
         // 4. MANUAL SRT FILE MANAGER RETURN RECOVERY
-        // Fixes WebView getting stuck after returning from Android File Manager
         // =========================================================
         function recoverFocusAfterFilePicker() {
-            if (!waitingForFilePicker && currentView !== "manual") return;
+            if (!waitingForFilePicker) return;
             waitingForFilePicker = false;
             setTimeout(() => {
                 if (currentView !== "manual") return;
-                // Force blur first to reset Android WebView's native input focus lock
                 if (document.activeElement && typeof document.activeElement.blur === "function") {
                     try { document.activeElement.blur(); } catch (_) {}
                 }
@@ -655,7 +847,7 @@
                 } else {
                     safeFocus(tabManual);
                 }
-            }, 120);
+            }, 140);
         }
 
         if (srtFileInput) {
@@ -668,13 +860,11 @@
         }
 
         window.addEventListener("focus", () => {
-            if (waitingForFilePicker || currentView === "manual") {
-                recoverFocusAfterFilePicker();
-            }
+            if (waitingForFilePicker) recoverFocusAfterFilePicker();
         });
 
         document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible" && (waitingForFilePicker || currentView === "manual")) {
+            if (document.visibilityState === "visible" && waitingForFilePicker) {
                 recoverFocusAfterFilePicker();
             }
         });
@@ -759,7 +949,7 @@
         }
 
         // =========================================================
-        // 7. SIDE MENU, DRAWERS, VIEWS & BACK BUTTON
+        // 7. SIDE MENU, DRAWERS, VIEWS, BACK BUTTON & SEARCH WATCHDOG
         // =========================================================
         function isSideMenuOpen() {
             if (!sideMenu) return false;
@@ -777,6 +967,21 @@
                 sideMenu.setAttribute("aria-hidden", "true");
             }
             safeFocus(pillMenu);
+            return true;
+        }
+
+        function exitSelectionAreaSafely() {
+            if (currentView !== "search" || !selectionArea || selectionArea.hidden) return false;
+            if (changeTitleBtn && isVisible(changeTitleBtn)) {
+                changeTitleBtn.click();
+            } else {
+                selectionArea.hidden = true;
+            }
+            if (tvRowItems.length > 0 && isVisible(tvRowItems[0])) {
+                safeFocus(tvRowItems[0]);
+            } else {
+                safeFocus(searchQueryInput || tabSearch);
+            }
             return true;
         }
 
@@ -842,6 +1047,7 @@
         function setActiveView(view, force) {
             if (!force && currentView === view) return;
             currentView = view;
+            waitingForFilePicker = false;
 
             resetMovieRowScroll();
 
@@ -853,6 +1059,8 @@
             );
             appRoot.classList.add("tv-view-" + view);
 
+            if (subsourceCard) subsourceCard.hidden = view !== "search";
+            if (manualUploadCard) manualUploadCard.hidden = view !== "manual";
             if (promptDrawer) promptDrawer.hidden = view !== "prompt";
             if (apiDrawer) apiDrawer.hidden = view !== "api";
 
@@ -902,8 +1110,14 @@
             }
         }
 
-        if (tabSearch) tabSearch.addEventListener("click", () => setActiveView("search"));
-        if (tabManual) tabManual.addEventListener("click", () => setActiveView("manual"));
+        if (tabSearch) tabSearch.addEventListener("click", () => {
+            setActiveView("search");
+            safeFocus(tabSearch);
+        });
+        if (tabManual) tabManual.addEventListener("click", () => {
+            setActiveView("manual");
+            safeFocus(tabManual);
+        });
 
         if (pillPrompt) {
             pillPrompt.addEventListener("click", () => {
@@ -989,7 +1203,9 @@
             if (currentView === "prompt" || currentView === "api") {
                 setActiveView("search");
                 safeFocus(tabSearch);
+                return;
             }
+            exitSelectionAreaSafely();
         });
 
         document.addEventListener("keydown", (e) => {
@@ -1006,28 +1222,65 @@
                 safeFocus(tabSearch);
                 e.preventDefault();
                 e.stopPropagation();
+                return;
+            }
+            if (exitSelectionAreaSafely()) {
+                e.preventDefault();
+                e.stopPropagation();
             }
         });
 
-        // Guard against focus ever slipping into hidden containers
+        // 12-second search-stall watchdog so TV never hangs silently on "Searching..."
+        const statusEl = document.getElementById("subsourceStatus");
+        let searchHangTimer = 0;
+        if (statusEl) {
+            const watchStatus = () => {
+                const txt = (statusEl.textContent || "").toLowerCase();
+                clearTimeout(searchHangTimer);
+                if (!statusEl.hidden && txt.includes("search") && !txt.includes("found") && !txt.includes("error") && !txt.includes("fail")) {
+                    searchHangTimer = setTimeout(() => {
+                        if (!statusEl.hidden && (statusEl.textContent || "").toLowerCase().includes("search")) {
+                            statusEl.textContent = "Search taking too long. Press Retry or use Manual SRT.";
+                            const retryRow = document.getElementById("subsourceRetryRow");
+                            if (retryRow) retryRow.hidden = false;
+                        }
+                    }, 12000);
+                }
+            };
+            new MutationObserver(watchStatus).observe(statusEl, { childList: true, characterData: true, subtree: true, attributes: true });
+        }
+
+        // Re-entrancy guarded focus trap: prevents focus from getting lost in hidden nodes
         document.addEventListener("focusin", (e) => {
+            if (isFixingFocus) return;
             const target = e.target;
             if (!target || target === document.body || target === document.documentElement) return;
             if (target.closest("[hidden]") || target.id === "cfTurnstileBox" || target.id === "subsourceMovieResults") {
-                if (currentView === "manual") {
-                    safeFocus(srtFileInput || tabManual);
-                } else if (currentView === "prompt") {
-                    safeFocus(isVisible(editPromptBtnTv) ? editPromptBtnTv : closePromptBtn);
-                } else if (currentView === "api") {
-                    safeFocus(isVisible(editApiBtnTv) ? editApiBtnTv : closeApiBtn);
-                } else {
-                    safeFocus(searchQueryInput || tabSearch);
+                isFixingFocus = true;
+                try {
+                    if (currentView === "manual") {
+                        safeFocus(isVisible(srtFileInput) ? srtFileInput : tabManual);
+                    } else if (currentView === "prompt") {
+                        safeFocus(isVisible(editPromptBtnTv) ? editPromptBtnTv : closePromptBtn);
+                    } else if (currentView === "api") {
+                        safeFocus(isVisible(editApiBtnTv) ? editApiBtnTv : closeApiBtn);
+                    } else {
+                        safeFocus(isVisible(searchQueryInput) ? searchQueryInput : tabSearch);
+                    }
+                } finally {
+                    isFixingFocus = false;
                 }
             }
         }, true);
 
         setActiveView("search", true);
         refreshTvBadges();
+
+        requestAnimationFrame(() => {
+            if (!document.activeElement || document.activeElement === document.body) {
+                safeFocus(tabSearch);
+            }
+        });
     }
 
     if (document.readyState === "loading") {
