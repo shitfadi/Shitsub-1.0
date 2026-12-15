@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v11 - Horizontal Swipe + Zero Jitter)
+   SHITSUB - Google TV Mode Controller (v12 - Complete D-Pad Manager, Zero Stuck/Yellow Bug)
    ========================================================= */
 
 (function () {
@@ -49,12 +49,19 @@
         const movieResultsContainer = document.getElementById("subsourceMovieResults");
         const searchQueryInput = document.getElementById("subsourceQuery");
         const searchSubmitBtn = document.getElementById("subsourceSearchBtn");
+        const srtFileInput = document.getElementById("srtFile");
+        const translateBtn = document.getElementById("translateBtn");
 
         let currentView = "";
         let overlayHistoryPushed = false;
 
         if (quickBar) quickBar.hidden = false;
         if (styleStrip) styleStrip.hidden = false;
+
+        // Prevent WebView from EVER focusing non-interactive scrollable containers (fixes yellow line bug!)
+        [movieResultsContainer, document.getElementById("subsourceCard"), document.getElementById("cfTurnstileBox")].forEach((el) => {
+            if (el) el.setAttribute("tabindex", "-1");
+        });
 
         function safeFocus(el) {
             if (!el || typeof el.focus !== "function") return;
@@ -63,6 +70,10 @@
             } catch (_) {
                 el.focus();
             }
+        }
+
+        function isVisible(el) {
+            return Boolean(el && !el.hidden && el.offsetParent !== null);
         }
 
         // 1. BULLETPROOF RELOAD APP FOR TV WEBVIEW + SERVICE WORKER
@@ -139,21 +150,15 @@
             new MutationObserver(sanitizeRecentChipsForTv).observe(recentChipsContainer, { childList: true, subtree: true });
         }
 
-        // 3. HORIZONTAL SWIPING MOVIE CARDS (5 AT A TIME + HORIZONTAL LOAD MORE + ZERO-REFLOW MATH)
+        // 3. HORIZONTAL SWIPING MOVIE CARDS (5 AT A TIME + LOAD MORE + ZERO-REFLOW MATH)
         const TV_CARD_BATCH_SIZE = 5;
-        const CARD_STRIDE_PX = 226; // 210px card width + 16px gap
+        const CARD_STRIDE_PX = 226;
         let tvExtraCardQueue = [];
         let tvRowItems = [];
         let tvActiveCard = null;
         let tvIsMutatingCards = false;
         let tvLastKeyTime = 0;
-        let cachedRowWidth = movieResultsContainer ? movieResultsContainer.clientWidth : 1192;
-
-        window.addEventListener("resize", () => {
-            if (movieResultsContainer) {
-                cachedRowWidth = movieResultsContainer.clientWidth || 1192;
-            }
-        });
+        let cachedRowWidth = 1192;
 
         function suspendCardImage(card) {
             const img = card.querySelector("img");
@@ -165,17 +170,16 @@
             }
         }
 
-        function restoreCardImage(card, eager) {
+        function restoreCardImage(card) {
             const img = card.querySelector("img");
             if (!img) return;
             if (!img.getAttribute("src") && img.dataset.tvSrc) {
                 img.setAttribute("src", img.dataset.tvSrc);
             }
             img.setAttribute("decoding", "async");
-            img.setAttribute("loading", eager ? "eager" : "lazy");
+            img.setAttribute("loading", "eager");
         }
 
-        // Zero-reflow horizontal scroll: pure arithmetic (NEVER calls getBoundingClientRect!)
         function scrollIndexIntoViewNoReflow(index) {
             if (!movieResultsContainer || index < 0) return;
             const viewW = cachedRowWidth || 1192;
@@ -206,7 +210,9 @@
                 return;
             }
             tvRowItems = Array.from(movieResultsContainer.querySelectorAll(".subsource-movie-card, .tv-load-more-btn"));
-            cachedRowWidth = movieResultsContainer.clientWidth || cachedRowWidth || 1192;
+            if (movieResultsContainer.clientWidth > 0) {
+                cachedRowWidth = movieResultsContainer.clientWidth;
+            }
         }
 
         function renderLoadMoreCardIfNeeded() {
@@ -250,7 +256,7 @@
                 const frag = document.createDocumentFragment();
                 nextBatch.forEach((card) => {
                     card.setAttribute("tabindex", "0");
-                    restoreCardImage(card, true);
+                    restoreCardImage(card);
                     frag.appendChild(card);
                 });
 
@@ -290,7 +296,7 @@
                     if (!card.hasAttribute("tabindex")) {
                         card.setAttribute("tabindex", "0");
                     }
-                    restoreCardImage(card, true);
+                    restoreCardImage(card);
                 });
 
                 renderLoadMoreCardIfNeeded();
@@ -318,7 +324,175 @@
                     setFocusedCard(null);
                 }
             });
+        }
 
+        // 4. COMPLETE DETERMINISTIC D-PAD ROUTER FOR ALL TOP BARS & VIEWS
+        // Eliminates stuck focus on Manual SRT / Custom Prompt / API Key / Search!
+        const navButtons = [tabSearch, tabManual, pillPrompt, pillApi, pillMenu].filter(Boolean);
+        const styleButtons = Array.from(document.querySelectorAll(".tv-style-chip"));
+
+        function focusRowBelowStyle() {
+            if (currentView === "search") {
+                safeFocus(searchQueryInput);
+            } else if (currentView === "manual") {
+                safeFocus(srtFileInput || translateBtn);
+            } else if (currentView === "prompt") {
+                const target = isVisible(editPromptBtnTv) ? editPromptBtnTv : (isVisible(promptInput) ? promptInput : closePromptBtn);
+                safeFocus(target);
+            } else if (currentView === "api") {
+                const target = isVisible(editApiBtnTv) ? editApiBtnTv : (isVisible(apiInputTv) ? apiInputTv : closeApiBtn);
+                safeFocus(target);
+            }
+        }
+
+        function focusActiveNav() {
+            const active = navButtons.find((b) => b.classList.contains("active")) || tabSearch;
+            safeFocus(active);
+        }
+
+        function focusActiveStyleOrNav() {
+            if (currentView !== "api" && isVisible(styleStrip)) {
+                const activeStyle = styleButtons.find((b) => b.classList.contains("active")) || styleButtons[0];
+                safeFocus(activeStyle);
+            } else {
+                focusActiveNav();
+            }
+        }
+
+        if (quickBar) {
+            quickBar.addEventListener("keydown", (e) => {
+                const idx = navButtons.indexOf(document.activeElement);
+                if (idx === -1) return;
+
+                if (e.key === "ArrowRight" || e.keyCode === 39) {
+                    if (idx < navButtons.length - 1) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        safeFocus(navButtons[idx + 1]);
+                    }
+                } else if (e.key === "ArrowLeft" || e.keyCode === 37) {
+                    if (idx > 0) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        safeFocus(navButtons[idx - 1]);
+                    }
+                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (currentView === "api") {
+                        focusRowBelowStyle();
+                    } else {
+                        focusActiveStyleOrNav();
+                    }
+                }
+            });
+        }
+
+        if (styleStrip) {
+            styleStrip.addEventListener("keydown", (e) => {
+                const idx = styleButtons.indexOf(document.activeElement);
+                if (idx === -1) return;
+
+                if (e.key === "ArrowRight" || e.keyCode === 39) {
+                    if (idx < styleButtons.length - 1) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        safeFocus(styleButtons[idx + 1]);
+                    }
+                } else if (e.key === "ArrowLeft" || e.keyCode === 37) {
+                    if (idx > 0) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        safeFocus(styleButtons[idx - 1]);
+                    }
+                } else if (e.key === "ArrowUp" || e.keyCode === 38) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusActiveNav();
+                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusRowBelowStyle();
+                }
+            });
+        }
+
+        if (searchQueryInput) {
+            searchQueryInput.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowUp" || e.keyCode === 38) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusActiveStyleOrNav();
+                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (tvRowItems.length > 0 && isVisible(movieResultsContainer)) {
+                        safeFocus(tvRowItems[0]);
+                        setFocusedCard(tvRowItems[0]);
+                        scrollIndexIntoViewNoReflow(0);
+                    } else if (translateBtn && !translateBtn.disabled) {
+                        safeFocus(translateBtn);
+                    }
+                }
+            });
+        }
+
+        if (searchSubmitBtn) {
+            searchSubmitBtn.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowUp" || e.keyCode === 38) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusActiveStyleOrNav();
+                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (tvRowItems.length > 0 && isVisible(movieResultsContainer)) {
+                        safeFocus(tvRowItems[0]);
+                        setFocusedCard(tvRowItems[0]);
+                        scrollIndexIntoViewNoReflow(0);
+                    } else if (translateBtn && !translateBtn.disabled) {
+                        safeFocus(translateBtn);
+                    }
+                }
+            });
+        }
+
+        if (srtFileInput) {
+            srtFileInput.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowUp" || e.keyCode === 38) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    focusActiveStyleOrNav();
+                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
+                    if (translateBtn && !translateBtn.disabled) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        safeFocus(translateBtn);
+                    }
+                }
+            });
+        }
+
+        if (translateBtn) {
+            translateBtn.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowUp" || e.keyCode === 38) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (currentView === "search") {
+                        if (tvRowItems.length > 0 && isVisible(movieResultsContainer)) {
+                            safeFocus(tvRowItems[0]);
+                            setFocusedCard(tvRowItems[0]);
+                        } else {
+                            safeFocus(searchQueryInput);
+                        }
+                    } else if (currentView === "manual") {
+                        safeFocus(srtFileInput || styleButtons[0]);
+                    }
+                }
+            });
+        }
+
+        if (movieResultsContainer) {
             movieResultsContainer.addEventListener("keydown", (e) => {
                 const activeItem = document.activeElement && document.activeElement.closest(".subsource-movie-card, .tv-load-more-btn");
                 if (!activeItem) return;
@@ -354,79 +528,16 @@
                 } else if (e.key === "ArrowUp" || e.keyCode === 38) {
                     e.preventDefault();
                     e.stopPropagation();
-                    window.scrollTo(0, 0);
                     safeFocus(searchQueryInput || tabSearch);
                 } else if (e.key === "ArrowDown" || e.keyCode === 40) {
                     e.preventDefault();
                     e.stopPropagation();
-                    const translateBtn = document.getElementById("translateBtn");
                     if (translateBtn && !translateBtn.disabled) {
                         safeFocus(translateBtn);
                     }
                 } else if (e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) {
                     e.preventDefault();
                     activeItem.click();
-                }
-            });
-        }
-
-        // 4. DETERMINISTIC UP/DOWN D-PAD TRANSITIONS BETWEEN NAV BAR, STYLE STRIP & SEARCH
-        // Prevents Android WebView's slow spatial-nav scan & vertical scroll jitter
-        if (quickBar) {
-            quickBar.addEventListener("keydown", (e) => {
-                if (e.key === "ArrowDown" || e.keyCode === 40) {
-                    const activeStyle = styleStrip && !styleStrip.hidden && (styleStrip.querySelector(".tv-style-chip.active") || styleStrip.querySelector(".tv-style-chip"));
-                    if (activeStyle && currentView !== "api") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        safeFocus(activeStyle);
-                    } else if (currentView === "api" && editApiBtnTv && !editApiBtnTv.hidden) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        safeFocus(editApiBtnTv);
-                    }
-                }
-            });
-        }
-
-        if (styleStrip) {
-            styleStrip.addEventListener("keydown", (e) => {
-                if (e.key === "ArrowUp" || e.keyCode === 38) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    window.scrollTo(0, 0);
-                    const activeNav = (quickBar && quickBar.querySelector(".tv-pill-btn.active")) || tabSearch;
-                    safeFocus(activeNav);
-                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
-                    if (currentView === "search" && searchQueryInput) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        safeFocus(searchQueryInput);
-                    } else if (currentView === "prompt" && editPromptBtnTv && !editPromptBtnTv.hidden) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        safeFocus(editPromptBtnTv);
-                    }
-                }
-            });
-        }
-
-        if (searchQueryInput) {
-            searchQueryInput.addEventListener("keydown", (e) => {
-                if (e.key === "ArrowUp" || e.keyCode === 38) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    window.scrollTo(0, 0);
-                    const activeStyle = styleStrip && (styleStrip.querySelector(".tv-style-chip.active") || styleStrip.querySelector(".tv-style-chip"));
-                    safeFocus(activeStyle || tabSearch);
-                } else if (e.key === "ArrowDown" || e.keyCode === 40) {
-                    if (tvRowItems.length > 0 && movieResultsContainer && !movieResultsContainer.hidden) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        safeFocus(tvRowItems[0]);
-                        setFocusedCard(tvRowItems[0]);
-                        scrollIndexIntoViewNoReflow(0);
-                    }
                 }
             });
         }
@@ -446,7 +557,6 @@
                 sideMenu.classList.remove("open");
                 sideMenu.setAttribute("aria-hidden", "true");
             }
-            window.scrollTo(0, 0);
             safeFocus(pillMenu);
             return true;
         }
@@ -529,8 +639,6 @@
                 if (el) el.classList.remove("active");
             });
 
-            window.scrollTo(0, 0);
-
             if (view === "search") {
                 if (typeof switchSourceMode === "function") switchSourceMode("search");
                 if (tabSearch) tabSearch.classList.add("active");
@@ -565,7 +673,7 @@
                 : "shitsub_style_preset_malayalam";
             const currentPreset = localStorage.getItem(presetKey) || "adult";
 
-            document.querySelectorAll(".tv-style-chip").forEach((btn) => {
+            styleButtons.forEach((btn) => {
                 const isActive = btn.dataset.tvPreset === currentPreset;
                 btn.classList.toggle("active", isActive);
                 btn.setAttribute("aria-checked", isActive ? "true" : "false");
@@ -617,7 +725,7 @@
             safeFocus(tabSearch);
         });
 
-        document.querySelectorAll(".tv-style-chip").forEach((btn) => {
+        styleButtons.forEach((btn) => {
             btn.addEventListener("click", () => {
                 const chosen = btn.dataset.tvPreset;
                 if (typeof selectPreset === "function") {
