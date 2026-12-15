@@ -73,11 +73,51 @@
         html.tv-mode .subsource-search-section > label,
         html.tv-mode #sideMenu:not(.open),
         html.tv-mode #menuBackdrop:not(.open) { display: none !important; }
+        #tvStartupSplash { display: none; }
+        html.tv-mode #tvStartupSplash {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: #0b0f0d;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+            pointer-events: all;
+        }
+        html.tv-mode #tvStartupSplash.tv-splash-hidden { display: none !important; }
+        html.tv-mode .tv-splash-logo {
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 46px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: #ffffff;
+            line-height: 1;
+        }
+        html.tv-mode .tv-splash-sub {
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 14px;
+            font-weight: 500;
+            color: #8fa397;
+        }
+        html.tv-mode .tv-splash-pill {
+            margin-top: 14px;
+            padding: 7px 18px;
+            border-radius: 999px;
+            background: #131a16;
+            border: 1.5px solid rgba(184, 247, 200, 0.4);
+            color: #b8f7c8;
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 13px;
+            font-weight: 600;
+        }
     </style>
     <link rel="stylesheet" href="./css/style.css?v=18">
     <link rel="stylesheet" href="./css/presets.css?v=5">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
-    <link rel="stylesheet" href="./css/tv.css?v=19">
+    <link rel="stylesheet" href="./css/tv.css?v=20">
     <link rel="preconnect" href="https://challenges.cloudflare.com">
 
     <!-- Structured Data so Google displays "ShitSub" instead of "GitHub Pages documentation" -->
@@ -93,6 +133,21 @@
     </script>
 </head>
 <body>
+
+<!-- TV STARTUP LOADING SCREEN (TV mode only, zero animations) -->
+<div id="tvStartupSplash" aria-live="polite">
+    <div class="tv-splash-logo">ShitSub</div>
+    <div class="tv-splash-sub">Natural Malayalam Subtitles</div>
+    <div id="tvSplashStatus" class="tv-splash-pill">Loading...</div>
+</div>
+
+<!-- TV SEARCH / SUBTITLE LOADING OVERLAY (TV mode only, zero animations) -->
+<div id="tvBusyOverlay" class="tv-busy-overlay" hidden aria-live="polite">
+    <div class="tv-busy-card">
+        <div id="tvBusyTitle" class="tv-busy-title">Searching...</div>
+        <div id="tvBusySub" class="tv-busy-sub">Please wait a moment</div>
+    </div>
+</div>
 
 <!-- BACKGROUND VIDEO -->
 <video
@@ -679,7 +734,7 @@
 <script defer src="./js/zip-reader.js?v=1"></script>
 <script defer src="./js/subsource.js?v=6"></script>
 <script defer src="./js/app.js?v=30"></script>
-<script defer src="./js/tv-ui.js?v=19"></script>
+<script defer src="./js/tv-ui.js?v=20"></script>
 <script>
 (function () {
     function loadTurnstileNow() {
@@ -695,9 +750,7 @@
     if (!document.documentElement.classList.contains("tv-mode")) {
         loadTurnstileNow();
     } else {
-        window.addEventListener("load", function () {
-            setTimeout(loadTurnstileNow, 700);
-        });
+        setTimeout(loadTurnstileNow, 150);
     }
 })();
 </script>
