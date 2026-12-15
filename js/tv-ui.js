@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v19 - Fixed OK-to-Type Keyboard Unlock)
+   SHITSUB - Google TV Mode Controller (v20 - Zero-Lag Startup & Search Loading Screens)
    ---------------------------------------------------------
    Changes in v17:
    1. ZERO animations: instant scrollLeft jumps (no smooth-scroll glide,
@@ -142,6 +142,83 @@
             }
         }
 
+
+
+        // =========================================================
+        // 0A. STARTUP LOADING SCREEN & SEARCH/SUBTITLE BUSY OVERLAY
+        // Absorbs initial WebView/Turnstile/poster decode lag behind
+        // a clean zero-animation obsidian overlay.
+        // =========================================================
+        const startupSplash = document.getElementById("tvStartupSplash");
+        const busyOverlay = document.getElementById("tvBusyOverlay");
+        const busyTitleEl = document.getElementById("tvBusyTitle");
+        const busySubEl = document.getElementById("tvBusySub");
+
+        let splashActive = Boolean(startupSplash && !startupSplash.classList.contains("tv-splash-hidden"));
+        let busyActive = false;
+        let busySafetyTimer = 0;
+        let busySettleTimer = 0;
+
+        function dismissStartupSplash() {
+            if (!splashActive) return;
+            splashActive = false;
+            if (startupSplash) {
+                startupSplash.classList.add("tv-splash-hidden");
+                setTimeout(() => {
+                    try { startupSplash.remove(); } catch (_) {}
+                }, 50);
+            }
+            safeFocus(tabSearch);
+        }
+
+        // Wait for window load + 2.2s settle time (max 4.2s cap so it never hangs)
+        if (splashActive) {
+            const splashStart = performance.now();
+            const MIN_SPLASH_MS = 2300;
+            const MAX_SPLASH_MS = 4200;
+
+            const scheduleSplashHide = () => {
+                const elapsed = performance.now() - splashStart;
+                const remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
+                setTimeout(dismissStartupSplash, remaining);
+            };
+
+            if (document.readyState === "complete") {
+                scheduleSplashHide();
+            } else {
+                window.addEventListener("load", scheduleSplashHide, { once: true });
+            }
+            setTimeout(dismissStartupSplash, MAX_SPLASH_MS);
+        }
+
+        function showBusyOverlay(title, sub) {
+            if (!busyOverlay || splashActive) return;
+            clearTimeout(busySettleTimer);
+            clearTimeout(busySafetyTimer);
+            if (busyTitleEl) busyTitleEl.textContent = title || "Loading...";
+            if (busySubEl) busySubEl.textContent = sub || "Please wait a moment";
+            busyOverlay.hidden = false;
+            busyActive = true;
+            // Safety cap: never trap user if network fails silently
+            busySafetyTimer = setTimeout(() => hideBusyOverlay(0), 12000);
+        }
+
+        function hideBusyOverlay(settleDelayMs) {
+            if (!busyOverlay || !busyActive) return;
+            clearTimeout(busySettleTimer);
+            const delay = typeof settleDelayMs === "number" ? settleDelayMs : 350;
+            if (delay <= 0) {
+                clearTimeout(busySafetyTimer);
+                busyOverlay.hidden = true;
+                busyActive = false;
+                return;
+            }
+            busySettleTimer = setTimeout(() => {
+                clearTimeout(busySafetyTimer);
+                busyOverlay.hidden = true;
+                busyActive = false;
+            }, delay);
+        }
 
         // =========================================================
         // 0. PRESS-OK-TO-TYPE KEYBOARD LOCK (STOPS AUTO KEYBOARD POPUPS)
@@ -455,6 +532,9 @@
                 });
 
                 renderLoadMoreCardIfNeeded();
+                if (tvRowItems.length > 0 && busyActive) {
+                    hideBusyOverlay(450);
+                }
             } finally {
                 tvIsMutatingCards = false;
                 discardOwnMovieMutations();
@@ -633,6 +713,9 @@
                 });
 
                 renderSubCountAndMoreButton();
+                if (tvSubItems.length > 0 && busyActive) {
+                    hideBusyOverlay(350);
+                }
             } finally {
                 tvIsMutatingSubs = false;
                 discardOwnSubMutations();
@@ -840,6 +923,23 @@
             const code = e.keyCode;
             const key = e.key;
             const ae = document.activeElement;
+
+            // Absorb remote presses during startup splash so inputs don't queue up and cause lag
+            if (splashActive) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
+            // While searching/loading subtitles, block navigation keys (Back cancels overlay)
+            if (busyActive) {
+                const isBackKey = key === "Escape" || key === "GoBack" || key === "BrowserBack" || code === 4 || code === 27 || code === 10009;
+                if (isBackKey) {
+                    hideBusyOverlay(0);
+                }
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
 
             // Reliable OK / Select / DPAD_CENTER handling across ALL TV buttons, links, file input, locked inputs & cards
             if (key === "Enter" || key === "Select" || code === 13 || code === 23 || code === 66) {
@@ -1398,21 +1498,50 @@
             }
         });
 
-        // 12-second search-stall watchdog so TV never hangs silently on "Searching..."
+        // Watch #subsourceStatus to drive TV loading overlay + 12s stall watchdog
         const statusEl = document.getElementById("subsourceStatus");
         let searchHangTimer = 0;
         if (statusEl) {
             const watchStatus = () => {
-                const txt = (statusEl.textContent || "").toLowerCase();
+                const rawTxt = (statusEl.textContent || "").trim();
+                const txt = rawTxt.toLowerCase();
                 clearTimeout(searchHangTimer);
-                if (!statusEl.hidden && txt.includes("search") && !txt.includes("found") && !txt.includes("error") && !txt.includes("fail")) {
+
+                const isDoneOrError =
+                    statusEl.hidden ||
+                    !txt ||
+                    txt.includes("found") ||
+                    txt.includes("ready") ||
+                    txt.includes("loaded") ||
+                    txt.includes("select") ||
+                    txt.includes("error") ||
+                    txt.includes("fail") ||
+                    txt.includes("no ") ||
+                    txt.includes("could not") ||
+                    txt.includes("taking too long");
+
+                const isBusy =
+                    !isDoneOrError &&
+                    (txt.includes("search") || txt.includes("loading") || txt.includes("fetching") || txt.includes("downloading") || txt.includes("getting") || txt.includes("verif"));
+
+                if (isBusy) {
+                    const label = txt.includes("search")
+                        ? "Searching Movies..."
+                        : txt.includes("download")
+                            ? "Downloading Subtitle..."
+                            : "Loading Subtitles...";
+                    showBusyOverlay(label, rawTxt);
+
                     searchHangTimer = setTimeout(() => {
-                        if (!statusEl.hidden && (statusEl.textContent || "").toLowerCase().includes("search")) {
+                        if (!statusEl.hidden && busyActive) {
+                            hideBusyOverlay(0);
                             statusEl.textContent = "Search taking too long. Press Retry or use Manual SRT.";
                             const retryRow = document.getElementById("subsourceRetryRow");
                             if (retryRow) retryRow.hidden = false;
                         }
                     }, 12000);
+                } else if (busyActive) {
+                    hideBusyOverlay(350);
                 }
             };
             new MutationObserver(watchStatus).observe(statusEl, { childList: true, characterData: true, subtree: true, attributes: true });
