@@ -135,51 +135,9 @@ const STREMIO_ADDON_URL = "https://shitsub-stremio.fadilshit3.workers.dev";
         });
     }
 
-    // Install card in the side menu (stays inside ShitSub, no separate page)
-    function setupInstallCard() {
-        const btn = document.getElementById("stremioMenuBtn");
-        const card = document.getElementById("stremioCard");
-        const install = document.getElementById("stremioInstallLink");
-        const copy = document.getElementById("stremioCopyBtn");
-        if (!btn || !card) return;
-
-        const host = STREMIO_ADDON_URL.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-        const manifestUrl = "https://" + host + "/manifest.json";
-        if (install) install.setAttribute("href", "stremio://" + host + "/manifest.json");
-
-        btn.addEventListener("click", () => {
-            const open = card.hidden;
-            card.hidden = !open;
-            btn.setAttribute("aria-expanded", String(open));
-        });
-
-        if (copy) {
-            copy.addEventListener("click", async () => {
-                let ok = false;
-                try {
-                    await navigator.clipboard.writeText(manifestUrl);
-                    ok = true;
-                } catch {
-                    const i = document.createElement("input");
-                    i.value = manifestUrl;
-                    i.style.cssText = "position:fixed;opacity:0;font-size:16px";
-                    document.body.appendChild(i);
-                    i.focus();
-                    i.setSelectionRange(0, manifestUrl.length);
-                    try { ok = document.execCommand("copy"); } catch { }
-                    document.body.removeChild(i);
-                }
-                copy.textContent = ok ? "Copied!" : manifestUrl;
-                setTimeout(() => { copy.textContent = "Copy Manifest"; }, 2500);
-            });
-        }
-    }
-
-    function init() { build(); setupInstallCard(); }
-
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", init);
+        document.addEventListener("DOMContentLoaded", build);
     } else {
-        init();
+        build();
     }
 })();
