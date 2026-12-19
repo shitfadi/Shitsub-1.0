@@ -201,8 +201,16 @@ const SubSource = (() => {
             raw.downloads ??
             null;
 
+        // IMDb ID, if SubSource sends one (used by Publish to Stremio)
+        const imdbSource = [
+            raw.imdbId, raw.imdb_id, raw.imdbID, raw.imdb,
+            raw.link, raw.url, raw.slug
+        ].filter((v) => typeof v === "string").join(" ");
+        const imdbMatch = imdbSource.match(/tt\d{6,10}/i);
+
         return {
             movieId,
+            imdbId: imdbMatch ? imdbMatch[0].toLowerCase() : "",
             title,
             year: year ? String(year) : "",
             seasonNumber,
