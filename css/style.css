@@ -1016,3 +1016,9 @@ button.menu-btn:focus-visible,
         0 0 0 3px rgba(185, 255, 216, 0.13),
         0 0 25px rgba(185, 255, 216, 0.10);
 }
+
+
+/* TV-only header badge must never show on phone or web */
+html:not(.tv-mode) .tv-header-meta {
+    display: none !important;
+}
