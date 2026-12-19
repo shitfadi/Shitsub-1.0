@@ -116,7 +116,7 @@
     </style>
     <style>html:not(.tv-mode) .tv-header-meta{display:none !important}</style>
     <link rel="stylesheet" href="./css/style.css?v=19">
-    <link rel="stylesheet" href="./css/presets.css?v=7">
+    <link rel="stylesheet" href="./css/presets.css?v=6">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
     <link rel="stylesheet" href="./css/tv.css?v=23">
     <link rel="preconnect" href="https://challenges.cloudflare.com">
@@ -221,7 +221,7 @@
         "Install unknown apps" if your phone asks.
     </div>
 
-    <button id="stremioMenuBtn" class="menu-item menu-item-button" type="button" aria-expanded="false" aria-controls="stremioCard">
+    <a class="menu-item" href="https://shitsub-stremio.fadilshit3.workers.dev/" target="_blank" rel="noopener">
         <span class="menu-item-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                  stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -233,19 +233,7 @@
             <span class="menu-item-title">ShitSub for Stremio</span>
             <span class="menu-item-sub">Install add-on • Malayalam subtitles</span>
         </span>
-    </button>
-
-    <div id="stremioCard" class="menu-card stremio-card" hidden data-nosnippet>
-        <p class="menu-card-note">Install the add-on in Stremio once. After that, subtitles published from ShitSub show up under <b>Malayalam</b>.</p>
-        <a id="stremioInstallLink" class="stremio-install-btn" href="#">INSTALL</a>
-        <div class="stremio-or">Or</div>
-        <button id="stremioCopyBtn" class="stremio-copy-btn" type="button">Copy Manifest</button>
-        <ol class="menu-card-steps">
-            <li>Tap INSTALL, or copy the manifest and paste it in Stremio under Add-ons</li>
-            <li>Open a movie or episode in Stremio</li>
-            <li>Open the subtitles menu and choose Malayalam</li>
-        </ol>
-    </div>
+    </a>
 
     <!-- iPhone / iPad only: how to add the site to the Home Screen.
          Information only. Shown by app.js, hidden once the site runs from the Home Screen. -->
@@ -761,7 +749,7 @@
 <script defer src="./js/zip-reader.js?v=1"></script>
 <script defer src="./js/subsource.js?v=7"></script>
 <script defer src="./js/app.js?v=30"></script>
-<script defer src="./js/stremio-publish.js?v=5"></script>
+<script defer src="./js/stremio-publish.js?v=4"></script>
 <script defer src="./js/tv-ui.js?v=23"></script>
 <script>
 (function () {
