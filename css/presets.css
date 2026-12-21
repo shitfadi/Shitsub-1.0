@@ -303,6 +303,124 @@
     line-height: 1.5;
 }
 
+/* Versions, confirm step, and "published from this device" */
+.stremio-slots {
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.stremio-slots[hidden] { display: none !important; }
+
+.stremio-slots.is-full {
+    color: #ffb4ab;
+    border-color: rgba(255, 138, 128, 0.35);
+}
+
+.stremio-confirm[hidden],
+#stremioEdit[hidden],
+.stremio-mine[hidden] { display: none !important; }
+
+.stremio-confirm {
+    text-align: center;
+    padding: 6px 2px 2px;
+}
+
+.stremio-confirm-kicker {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.stremio-confirm-title {
+    margin-top: 8px;
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.stremio-confirm-sub {
+    margin-top: 4px;
+    color: #b9ffd8;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.stremio-confirm-note {
+    margin: 10px 0 2px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.stremio-form .stremio-back {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+}
+
+.stremio-mine {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stremio-mine-head {
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.stremio-mine-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+}
+
+.stremio-mine-text { flex: 1; min-width: 0; }
+
+.stremio-mine-name {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stremio-mine-label {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.stremio-mine-remove {
+    flex: none;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 11px;
+    border: 1px solid rgba(255, 138, 128, 0.35);
+    background: rgba(255, 138, 128, 0.08);
+    color: #ffb4ab;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.stremio-mine-remove:disabled { opacity: 0.5; }
+
 /* =========================================================
    MENU SPACING
 ========================================================= */
