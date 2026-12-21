@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f0d">
+<link rel="icon" href="./assets/icon-192.png">
+<title>ShitSub for CloudStream</title>
+<style>
+@font-face{font-family:"ShitSubHeavy";src:url("./assets/SequelSansHeavyDisp.woff2") format("woff2");font-display:swap}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:#0b0f0d;color:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{display:flex;justify-content:center;min-height:100vh;padding:max(18px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom));
+ background:radial-gradient(120% 60% at 50% -10%,rgba(40,120,70,.45),transparent 60%),#0b0f0d}
+main{width:100%;max-width:380px;text-align:center}
+.icon{width:64px;height:64px;border-radius:15px;box-shadow:0 14px 40px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.08)}
+h1{font-family:"ShitSubHeavy",-apple-system,sans-serif;font-size:25px;letter-spacing:-.4px;margin:12px 0 2px}
+.tag{color:#9ca8a1;font-size:13px;margin:0 0 6px}
+.ml{font-size:14px;line-height:1.6;margin:0 0 16px}
+.btn{display:block;width:100%;min-height:46px;line-height:46px;border-radius:13px;font-size:15px;font-weight:700;
+ text-decoration:none;border:1px solid transparent;cursor:pointer;font-family:inherit;padding:0}
+.go{color:#06150d;background:linear-gradient(135deg,#c8ffe0,#8ff0b8);border-color:rgba(185,255,216,.6);box-shadow:0 10px 30px rgba(80,220,140,.18)}
+.ghost{color:#e9f3ed;background:linear-gradient(135deg,rgba(255,255,255,.10),rgba(255,255,255,.045));border-color:rgba(255,255,255,.14)}
+.or{color:#9ca8a1;font-size:12px;margin:7px 0}
+.link{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.30);border:1px solid rgba(255,255,255,.09);
+ color:#c8d2cc;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:left;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9ca8a1;text-align:left;margin:22px 2px 8px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;text-align:left}
+.steps li{counter-increment:s;position:relative;padding:11px 12px 11px 46px;margin-bottom:8px;border-radius:13px;
+ background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);color:#c8d2cc;font-size:13px;line-height:1.5}
+.steps li::before{content:counter(s);position:absolute;left:12px;top:11px;width:24px;height:24px;border-radius:50%;
+ background:rgba(143,240,184,.14);border:1px solid rgba(143,240,184,.4);color:#8ff0b8;font-weight:800;font-size:12px;
+ display:flex;align-items:center;justify-content:center}
+.steps b{color:#f4f7f5}
+.note{margin:14px 2px 0;text-align:left;color:#9ca8a1;font-size:12px;line-height:1.55}
+.back{display:inline-block;margin-top:18px;color:#8ff0b8;font-size:13px;text-decoration:none}
+#iosNote{display:none;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(255,200,120,.08);
+ border:1px solid rgba(255,200,120,.3);color:#ffd9a0;font-size:12.5px;line-height:1.5;text-align:left}
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="./assets/icon-192.png" alt="ShitSub">
+  <h1>ShitSub for CloudStream</h1>
+  <p class="tag">Malayalam subtitles inside CloudStream</p>
+  <p class="ml">ക്ലൗഡ്‌സ്ട്രീമിൽ ഷിറ്റ്സബ്<br>മലയാളം സബ്ടൈറ്റിൽ.</p>
+
+  <div id="iosNote">CloudStream runs on Android phones, tablets and Android TV. It is not available on iPhone or iPad.</div>
+
+  <a class="btn go" id="open" href="cloudstreamrepo://raw.githubusercontent.com/shitfadi/ShitSub-CS/main/repo.json">Open in CloudStream</a>
+  <div class="or">Or</div>
+  <button class="btn ghost" id="copy" type="button">Copy repository link</button>
+  <div class="link" id="url">https://raw.githubusercontent.com/shitfadi/ShitSub-CS/main/repo.json</div>
+
+  <h2>How to set it up</h2>
+  <ol class="steps">
+    <li>Install <b>CloudStream</b> on your Android phone or Android TV.</li>
+    <li>Tap <b>Open in CloudStream</b>. If it does not open, copy the link, then in CloudStream go to <b>Settings → Extensions → Add repository</b> and paste it.</li>
+    <li>Open the repository, install <b>ShitSubSubs</b>, then close and reopen CloudStream.</li>
+    <li>Play a movie or episode, open the subtitles menu, choose <b>Download from internet</b>, pick <b>Malayalam</b>, and select <b>ShitSub</b>.</li>
+    <li>To make it automatic, in CloudStream's subtitle settings set the language to <b>Malayalam</b> and turn on automatic subtitle download, if your version has it.</li>
+  </ol>
+
+  <p class="note">A subtitle shows up only for titles that someone has published from ShitSub. If a title has several versions (for example WEB-DL or Blu-ray), you can pick the one that matches your video.</p>
+
+  <a class="back" href="./">← Translate your own subtitles in ShitSub</a>
+</main>
+<script>
+(function () {
+  var url = document.getElementById("url").textContent.trim();
+  var b = document.getElementById("copy");
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) {
+    document.getElementById("iosNote").style.display = "block";
+    document.getElementById("open").style.display = "none";
+    var or = document.querySelector(".or"); if (or) or.style.display = "none";
+  }
+  function done(t) { b.textContent = t; setTimeout(function () { b.textContent = "Copy repository link"; }, 2000); }
+  b.addEventListener("click", function () {
+    function fallback() {
+      var i = document.createElement("input"); i.value = url; i.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(i); i.focus(); i.setSelectionRange(0, url.length);
+      var ok = false; try { ok = document.execCommand("copy"); } catch (e) { }
+      document.body.removeChild(i); done(ok ? "Copied!" : "Press and hold the link to copy");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { done("Copied!"); }, fallback);
+    else fallback();
+  });
+})();
+</script>
+</body>
+</html>
