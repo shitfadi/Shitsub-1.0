@@ -1,5 +1,5 @@
 /* =========================================================
-   SHITSUB - Google TV Mode Controller (v24 - No Loading Screens)
+   SHITSUB - Google TV Mode Controller (v23 - Physical TV Remote Zero-Lag Fix)
    ---------------------------------------------------------
    Changes in v17:
    1. ZERO animations: instant scrollLeft jumps (no smooth-scroll glide,
@@ -145,6 +145,200 @@
 
 
         // =========================================================
+        // 0A. STARTUP LOADING SCREEN & ACCURATE BUSY OVERLAY (v21)
+        // - Startup splash waits for window.load + Turnstile + TV CPU
+        //   settle (min 4.8s, max 8.5s) so first scroll is butter-smooth.
+        // - Movie/Subtitle overlays wait for actual poster image decode
+        //   and DOM paint settle (with min display time) so they never
+        //   disappear early while the TV is still lagging.
+        // =========================================================
+        const startupSplash = document.getElementById("tvStartupSplash");
+        const splashStatusEl = document.getElementById("tvSplashStatus");
+        const busyOverlay = document.getElementById("tvBusyOverlay");
+        const busyTitleEl = document.getElementById("tvBusyTitle");
+        const busySubEl = document.getElementById("tvBusySub");
+
+        let splashActive = Boolean(startupSplash && !startupSplash.classList.contains("tv-splash-hidden"));
+        // No startup loading screen any more: the page is shown right away.
+        if (!splashActive) {
+            requestAnimationFrame(() => {
+                safeFocus(tabSearch);
+            });
+        }
+        let busyActive = false;
+        let busyShownAt = 0;
+        let busyMode = ""; // "search" | "movies" | "subtitles" | "download" | "more"
+        let busySafetyTimer = 0;
+        let busySettleTimer = 0;
+        let busySessionId = 0;
+
+        function dismissStartupSplash() {
+            if (!splashActive) return;
+            splashActive = false;
+            if (startupSplash) {
+                startupSplash.classList.add("tv-splash-hidden");
+                setTimeout(() => {
+                    try { startupSplash.remove(); } catch (_) {}
+                }, 50);
+            }
+            requestAnimationFrame(() => {
+                safeFocus(tabSearch);
+            });
+        }
+
+        if (splashActive) {
+            const splashStart = performance.now();
+            const MIN_SPLASH_MS = 8000;          // Full 8s TV startup settle window
+            const POST_READY_SETTLE_MS = 1500;   // Extra idle settle after load + Turnstile
+            const MAX_SPLASH_MS = 10000;         // Hard upper cap so it never hangs
+
+            let windowLoaded = document.readyState === "complete";
+            let splashFinalizeScheduled = false;
+
+            const tryFinalizeSplash = () => {
+                if (!splashActive || splashFinalizeScheduled || !windowLoaded) return;
+
+                const elapsed = performance.now() - splashStart;
+                const turnstileReady = typeof window.turnstile !== "undefined";
+
+                // Wait for Turnstile up to 7s; after that proceed anyway
+                if (!turnstileReady && elapsed < 7000) {
+                    if (splashStatusEl && elapsed > 2000) {
+                        splashStatusEl.textContent = "Preparing TV interface...";
+                    }
+                    setTimeout(tryFinalizeSplash, 250);
+                    return;
+                }
+
+                splashFinalizeScheduled = true;
+                if (splashStatusEl) splashStatusEl.textContent = "Almost ready...";
+
+                const waitMore = Math.max(POST_READY_SETTLE_MS, MIN_SPLASH_MS - elapsed);
+                setTimeout(() => {
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(dismissStartupSplash);
+                    });
+                }, waitMore);
+            };
+
+            if (windowLoaded) {
+                tryFinalizeSplash();
+            } else {
+                window.addEventListener("load", () => {
+                    windowLoaded = true;
+                    tryFinalizeSplash();
+                }, { once: true });
+            }
+
+            setTimeout(dismissStartupSplash, MAX_SPLASH_MS);
+        }
+
+        function showBusyOverlay(title, sub, mode) {
+            if (!busyOverlay || splashActive) return;
+            clearTimeout(busySettleTimer);
+            clearTimeout(busySafetyTimer);
+            busySessionId++;
+            if (!busyActive) {
+                busyShownAt = performance.now();
+            }
+            busyMode = mode || busyMode || "generic";
+            if (busyTitleEl) busyTitleEl.textContent = title || "Loading...";
+            if (busySubEl) busySubEl.textContent = sub || "Please wait a moment";
+            busyOverlay.hidden = false;
+            busyActive = true;
+            // Safety cap: never trap user if network fails silently
+            busySafetyTimer = setTimeout(() => hideBusyOverlay(0, true), 18000);
+        }
+
+        function hideBusyOverlay(settleDelayMs, immediate) {
+            if (!busyOverlay || !busyActive) return;
+            clearTimeout(busySettleTimer);
+
+            if (immediate || settleDelayMs === 0) {
+                clearTimeout(busySafetyTimer);
+                busyOverlay.hidden = true;
+                busyActive = false;
+                busyMode = "";
+                return;
+            }
+
+            const MIN_BUSY_MS = 6000;
+            const elapsed = performance.now() - busyShownAt;
+            const requestedDelay = typeof settleDelayMs === "number" ? settleDelayMs : 950;
+            const finalDelay = Math.max(requestedDelay, MIN_BUSY_MS - elapsed);
+
+            const mySession = busySessionId;
+            busySettleTimer = setTimeout(() => {
+                if (mySession !== busySessionId) return;
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        if (mySession !== busySessionId) return;
+                        clearTimeout(busySafetyTimer);
+                        busyOverlay.hidden = true;
+                        busyActive = false;
+                        busyMode = "";
+                    });
+                });
+            }, Math.max(0, finalDelay));
+        }
+
+        // Wait until visible poster images actually finish loading & decoding before hiding overlay
+        function hideBusyAfterImagesSettle(container, postDecodeDelayMs, maxWaitMs) {
+            if (!busyActive) return;
+            const mySession = busySessionId;
+            const postDelay = typeof postDecodeDelayMs === "number" ? postDecodeDelayMs : 850;
+            const capMs = typeof maxWaitMs === "number" ? maxWaitMs : 3800;
+
+            const imgs = container ? Array.from(container.querySelectorAll("img")) : [];
+            if (imgs.length === 0) {
+                hideBusyOverlay(postDelay, false);
+                return;
+            }
+
+            let finished = false;
+            const done = () => {
+                if (finished || mySession !== busySessionId) return;
+                finished = true;
+                hideBusyOverlay(postDelay, false);
+            };
+
+            let pending = 0;
+            const onOneReady = () => {
+                pending--;
+                if (pending <= 0) done();
+            };
+
+            imgs.forEach((img) => {
+                if (!img.getAttribute("src")) return;
+                if (img.complete && img.naturalWidth > 0) {
+                    if (typeof img.decode === "function") {
+                        pending++;
+                        img.decode().then(onOneReady).catch(onOneReady);
+                    }
+                    return;
+                }
+                pending++;
+                const handle = () => {
+                    img.removeEventListener("load", handle);
+                    img.removeEventListener("error", handle);
+                    if (typeof img.decode === "function") {
+                        img.decode().then(onOneReady).catch(onOneReady);
+                    } else {
+                        onOneReady();
+                    }
+                };
+                img.addEventListener("load", handle, { once: true });
+                img.addEventListener("error", handle, { once: true });
+            });
+
+            if (pending === 0) {
+                done();
+            } else {
+                setTimeout(done, capMs);
+            }
+        }
+
+        // =========================================================
         // 0. PRESS-OK-TO-TYPE KEYBOARD LOCK (STOPS AUTO KEYBOARD POPUPS)
         // Inputs stay readOnly + inputMode="none" while navigating with D-pad.
         // Pressing OK / Enter unlocks the box and opens the TV keyboard!
@@ -250,17 +444,24 @@
         if (recentChipsContainer) {
             recentChipsContainer.addEventListener("click", (e) => {
                 if (typeof window.__loadShitsubTurnstile === "function") window.__loadShitsubTurnstile();
+                if (e.target && e.target.closest(".subsource-recent-chip")) {
+                    showBusyOverlay("Searching Movies...", "Fetching results from SubSource", "movies");
+                }
             }, true);
         }
         const searchBtnEl = document.getElementById("subsourceSearchBtn");
         if (searchBtnEl) {
             searchBtnEl.addEventListener("click", () => {
                 if (typeof window.__loadShitsubTurnstile === "function") window.__loadShitsubTurnstile();
+                if (searchQueryInput && searchQueryInput.value.trim()) {
+                    showBusyOverlay("Searching Movies...", "Fetching results from SubSource", "movies");
+                }
             }, true);
         }
         const findSubtitlesBtn = document.getElementById("subsourceFindSubtitlesBtn");
         if (findSubtitlesBtn) {
             findSubtitlesBtn.addEventListener("click", () => {
+                showBusyOverlay("Loading Subtitles...", "Fetching episode subtitles", "subtitles");
             }, true);
         }
 
@@ -407,6 +608,7 @@
 
         function appendNextHorizontalBatch() {
             if (!movieResultsContainer || tvExtraCardQueue.length === 0) return;
+            showBusyOverlay("Loading More...", "Preparing next posters", "more");
             tvIsMutatingCards = true;
             try {
                 const oldBtn = movieResultsContainer.querySelector(".tv-load-more-btn");
@@ -429,6 +631,7 @@
                     setFocusedCard(nextBatch[0]);
                     scrollIndexIntoViewInstant(newIdx);
                 }
+                hideBusyAfterImagesSettle(movieResultsContainer, 650, 4000);
             } finally {
                 tvIsMutatingCards = false;
                 discardOwnMovieMutations();
@@ -461,6 +664,9 @@
                 });
 
                 renderLoadMoreCardIfNeeded();
+                if (tvRowItems.length > 0 && busyActive) {
+                    hideBusyAfterImagesSettle(movieResultsContainer, 900, 4500);
+                }
             } finally {
                 tvIsMutatingCards = false;
                 discardOwnMovieMutations();
@@ -639,6 +845,9 @@
                 });
 
                 renderSubCountAndMoreButton();
+                if (tvSubItems.length > 0 && busyActive) {
+                    hideBusyOverlay(950, false);
+                }
             } finally {
                 tvIsMutatingSubs = false;
                 discardOwnSubMutations();
@@ -677,6 +886,10 @@
                     pushOverlayHistory();
                     setTimeout(() => {
                         if (selectionArea.hidden) return;
+                        const epArea = document.getElementById("subsourceEpisodeArea");
+                        if (epArea && !epArea.hidden && busyActive) {
+                            hideBusyOverlay(600, false);
+                        }
                         if (tvSubItems.length === 0 && subListContainer) {
                             applyTvSubListCap();
                         }
@@ -847,6 +1060,22 @@
             const key = e.key;
             const ae = document.activeElement;
 
+            // Absorb remote presses during startup splash so inputs don't queue up and cause lag
+            if (splashActive) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
+            // While searching/loading subtitles, block navigation keys (Back cancels overlay)
+            if (busyActive) {
+                const isBackKey = key === "Escape" || key === "GoBack" || key === "BrowserBack" || code === 4 || code === 27 || code === 10009;
+                if (isBackKey) {
+                    hideBusyOverlay(0);
+                }
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
 
             // Reliable OK / Select / DPAD_CENTER handling across ALL TV buttons, links, file input, locked inputs & cards
             if (key === "Enter" || key === "Select" || code === 13 || code === 23 || code === 66) {
@@ -860,6 +1089,9 @@
                 }
                 // If actively typing in Search and user hits Enter -> let search submit, show overlay, then re-lock
                 if (ae === searchQueryInput && ae.dataset.tvTyping === "1" && (key === "Enter" || code === 13 || code === 66)) {
+                    if (ae.value.trim()) {
+                        showBusyOverlay("Searching Movies...", "Fetching results from SubSource", "movies");
+                    }
                     setTimeout(() => {
                         lockTvInput(ae);
                     }, 60);
@@ -869,6 +1101,9 @@
                 if (movieCard) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
+                    if (movieCard.classList.contains("subsource-movie-card")) {
+                        showBusyOverlay("Loading Subtitles...", "Fetching available releases", "subtitles");
+                    }
                     movieCard.click();
                     return;
                 }
@@ -876,6 +1111,9 @@
                 if (subItem) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
+                    if (subItem.classList.contains("subsource-sub-card")) {
+                        showBusyOverlay("Downloading Subtitle...", "Preparing English SRT", "download");
+                    }
                     triggerSubCardAction(subItem);
                     return;
                 }
@@ -1510,21 +1748,71 @@
             }
         });
 
-        // Lightweight 12s search-stall watchdog (no fullscreen overlay)
+        // Watch #subsourceStatus to drive TV loading overlay + 12s stall watchdog
         const statusEl = document.getElementById("subsourceStatus");
         let searchHangTimer = 0;
         if (statusEl) {
             const watchStatus = () => {
-                const txt = (statusEl.textContent || "").toLowerCase();
+                const rawTxt = (statusEl.textContent || "").trim();
+                const txt = rawTxt.toLowerCase();
                 clearTimeout(searchHangTimer);
-                if (!statusEl.hidden && txt.includes("search") && !txt.includes("found") && !txt.includes("error") && !txt.includes("fail")) {
+
+                const isDoneOrError =
+                    statusEl.hidden ||
+                    !txt ||
+                    txt.includes("found") ||
+                    txt.includes("ready") ||
+                    txt.includes("loaded") ||
+                    txt.includes("select") ||
+                    txt.includes("error") ||
+                    txt.includes("fail") ||
+                    txt.includes("no ") ||
+                    txt.includes("could not") ||
+                    txt.includes("taking too long");
+
+                const isBusy =
+                    !isDoneOrError &&
+                    (txt.includes("search") || txt.includes("loading") || txt.includes("fetching") || txt.includes("downloading") || txt.includes("getting") || txt.includes("verif"));
+
+                const isErrorText =
+                    txt.includes("error") ||
+                    txt.includes("fail") ||
+                    txt.includes("no ") ||
+                    txt.includes("could not") ||
+                    txt.includes("taking too long");
+
+                if (isBusy) {
+                    const nextMode = txt.includes("search")
+                        ? "movies"
+                        : txt.includes("download")
+                            ? "download"
+                            : "subtitles";
+                    const label = nextMode === "movies"
+                        ? "Searching Movies..."
+                        : nextMode === "download"
+                            ? "Downloading Subtitle..."
+                            : "Loading Subtitles...";
+                    showBusyOverlay(label, rawTxt, nextMode);
+
                     searchHangTimer = setTimeout(() => {
-                        if (!statusEl.hidden && (statusEl.textContent || "").toLowerCase().includes("search")) {
+                        if (!statusEl.hidden && busyActive) {
+                            hideBusyOverlay(0, true);
                             statusEl.textContent = "Search taking too long. Press Retry or use Manual SRT.";
                             const retryRow = document.getElementById("subsourceRetryRow");
                             if (retryRow) retryRow.hidden = false;
                         }
-                    }, 12000);
+                    }, 15000);
+                } else if (busyActive) {
+                    if (isErrorText) {
+                        // Errors dismiss immediately so user sees Retry without waiting 6s
+                        hideBusyOverlay(0, true);
+                    } else if (busyMode === "movies") {
+                        hideBusyAfterImagesSettle(movieResultsContainer, 900, 4500);
+                    } else if (busyMode === "subtitles") {
+                        hideBusyOverlay(950, false);
+                    } else {
+                        hideBusyOverlay(750, false);
+                    }
                 }
             };
             new MutationObserver(watchStatus).observe(statusEl, { childList: true, characterData: true, subtree: true, attributes: true });
