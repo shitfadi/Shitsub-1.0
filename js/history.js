@@ -149,7 +149,7 @@
 
     function build() {
         if (card) return;
-        const anchor = document.getElementById("geminiApiCard");
+        const anchor = document.getElementById("customPromptCard") || document.getElementById("geminiApiCard");
         if (!anchor) return;
         card = document.createElement("section");
         card.id = "historyCard";
