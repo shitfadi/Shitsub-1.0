@@ -177,13 +177,24 @@ function init() {
         progressPercent.textContent = "0%";
     }
 
-    // The Android APK link and its note are useless on iPhone / iPad
+    // The Android phone APK and its note are useless on iPhone / iPad.
+    // The Android TV app stays, so it can be downloaded or shared from here.
     if (isIOS()) {
         document
-            .querySelectorAll('.menu-item[href$=".apk"], .menu-note')
+            .querySelectorAll('.menu-item[href$="/ShitSub.apk"], .menu-note[data-for="phone"]')
             .forEach((el) => {
                 el.style.display = "none";
             });
+    }
+
+    // iPhone / iPad: the Android TV app download is always shown in the menu.
+    if (isIOS()) {
+        const tvLink = document.querySelector('.menu-item[href$="ShitSub-TV.apk"]');
+
+        if (tvLink) {
+            tvLink.style.display = "flex";
+            tvLink.hidden = false;
+        }
     }
 
     // iPhone / iPad: show how to add the site to the Home Screen,
