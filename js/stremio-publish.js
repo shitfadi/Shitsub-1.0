@@ -205,6 +205,7 @@ const STREMIO_ADDON_URL = "https://shitsub-stremio.fadilshit3.workers.dev";
                 if (res.ok) {
                     list.splice(i, 1);
                     saveMine(list);
+                    try { if (window.ShitSubHistory) window.ShitSubHistory.refresh(); } catch { }
                     $("stremioMsg").textContent = "Removed. You can publish a corrected one now.";
                     refreshSlots();
                 } else {
@@ -294,6 +295,7 @@ const STREMIO_ADDON_URL = "https://shitsub-stremio.fadilshit3.workers.dev";
                         title: $("stremioConfirm").dataset.name || "", ts: Date.now()
                     });
                     saveMine(list);
+                    try { if (window.ShitSubHistory) window.ShitSubHistory.markPublished(data.id, data.slot); } catch { }
                     msg.textContent = `Published as “${data.label}” (${data.count} of ${data.max} versions for this title). It now shows in Stremio and CloudStream. If it is wrong, remove it below.`;
                     showEdit();
                     renderMine();

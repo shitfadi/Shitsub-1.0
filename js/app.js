@@ -1474,6 +1474,13 @@ async function handleTranslate() {
         outputText = result.outputText;
         outputName = result.outputName;
 
+        // Keep a copy in History (14 days)
+        try {
+            if (window.ShitSubHistory) {
+                window.ShitSubHistory.add(outputName, outputText, Number(result.totalSubtitles) || 0);
+            }
+        } catch (e) { }
+
         // Complete progress
         if (progressBar) {
             progressBar.style.width = "100%";
@@ -1577,11 +1584,11 @@ function isStandalone() {
 // A normal download link makes iOS replace the app with a file viewer,
 // and the page can come back broken after "Done". The share sheet does not.
 // Returns "shared", "cancelled" (person closed the sheet) or false (unsupported).
-async function shareSrtFile(textWithBom) {
+async function shareSrtFile(textWithBom, fileName) {
     try {
         const file = new File(
             [textWithBom],
-            outputName,
+            fileName,
             { type: "text/plain" }
         );
 
@@ -1605,7 +1612,7 @@ async function shareSrtFile(textWithBom) {
     }
 }
 
-function browserDownload(textWithBom) {
+function browserDownload(textWithBom, fileName, quiet) {
     try {
         const blob = new Blob(
             [textWithBom],
@@ -1616,7 +1623,7 @@ function browserDownload(textWithBom) {
         const a = document.createElement("a");
 
         a.href = url;
-        a.download = outputName;
+        a.download = fileName;
         a.style.display = "none";
 
         document.body.appendChild(a);
@@ -1627,7 +1634,7 @@ function browserDownload(textWithBom) {
             URL.revokeObjectURL(url);
         }, 1000);
 
-        showDownloadNote();
+        if (!quiet) showDownloadNote();
     }
     catch (error) {
         console.error(error);
@@ -1640,8 +1647,13 @@ function handleDownload() {
         return;
     }
 
+    downloadSrtFile(outputText, outputName, false);
+}
+
+// Saves any SRT text. Used by the Download button and by History.
+function downloadSrtFile(text, fileName, quiet) {
     // UTF-8 BOM for Malayalam support
-    const textWithBom = "\uFEFF" + outputText;
+    const textWithBom = "\uFEFF" + text;
 
     // Android WebView download handler
     if (
@@ -1666,9 +1678,9 @@ function handleDownload() {
 
             const base64 = btoa(binary);
 
-            AndroidDownload.saveSrt(base64, outputName);
+            AndroidDownload.saveSrt(base64, fileName);
 
-            showDownloadNote();
+            if (!quiet) showDownloadNote();
 
             return;
         }
@@ -1679,12 +1691,12 @@ function handleDownload() {
 
     // iPhone / iPad: share sheet, so the page is never replaced
     if (isIOS()) {
-        shareSrtFile(textWithBom).then((result) => {
+        shareSrtFile(textWithBom, fileName).then((result) => {
             if (result === "shared") {
-                showDownloadNote();
+                if (!quiet) showDownloadNote();
             }
             else if (result === false) {
-                browserDownload(textWithBom);
+                browserDownload(textWithBom, fileName, quiet);
             }
         });
 
@@ -1692,7 +1704,7 @@ function handleDownload() {
     }
 
     // Normal browsers
-    browserDownload(textWithBom);
+    browserDownload(textWithBom, fileName, quiet);
 }
 
 // =========================================================
