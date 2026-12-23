@@ -11,7 +11,7 @@ const STREMIO_ADDON_URL = "https://shitsub-stremio.fadilshit3.workers.dev";
 
     const MAX_VERSIONS = 5;
     const MINE_KEY = "shitsub.published";
-    const MINE_DAYS = 21; // matches the add-on's auto-delete
+    const MINE_DAYS = 14; // matches the add-on's auto-delete
 
     function buildId(imdb, season, episode) {
         const m = String(imdb || "").match(/tt\d{6,10}/i);
