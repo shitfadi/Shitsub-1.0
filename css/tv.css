@@ -638,3 +638,35 @@ html.tv-mode .tv-type-hint {
 html.tv-mode .subsource-search-capsule.tv-capsule-locked-focus .tv-type-hint {
     display: inline-block;
 }
+
+/* =========================================================
+   HISTORY TAB (minimal, own view; no animations on TV)
+   ========================================================= */
+html.tv-mode #historyCard { display: none !important; }
+html.tv-mode .app.tv-view-history #historyCard {
+    display: block !important;
+    max-width: 760px;
+    margin: 10px auto 18px;
+    padding: 18px 22px 20px;
+    background: #131a16 !important;
+    border: 1px solid rgba(184, 247, 200, 0.18) !important;
+    border-radius: 16px;
+}
+html.tv-mode .app.tv-view-history #subsourceCard,
+html.tv-mode .app.tv-view-history #manualUploadCard,
+html.tv-mode .app.tv-view-history .translate-card,
+html.tv-mode .app.tv-view-history #statusCard,
+html.tv-mode .app.tv-view-history #resultCard,
+html.tv-mode .app.tv-view-history #tvStyleStrip { display: none !important; }
+
+/* the card opens itself on TV, so the toggle row is only a title */
+html.tv-mode #historyCard .history-head { pointer-events: none; padding: 0 0 12px; }
+html.tv-mode #historyCard .history-head .history-chev { display: none; }
+html.tv-mode #historyCard .history-head,
+html.tv-mode #historyCard .history-head:focus { background: transparent !important; border-color: transparent !important; }
+html.tv-mode #historyCard .history-row { padding: 12px 0; }
+html.tv-mode #historyCard .history-btn { min-height: 38px; padding: 0 16px; font-size: 13px; }
+html.tv-mode #historyCard .history-empty { padding: 18px 0 6px; text-align: center; }
+
+html.tv-mode .tv-pill-history { display: inline-flex; align-items: center; gap: 6px; }
+html.tv-mode .tv-pill-history svg { flex: none; }
