@@ -115,7 +115,7 @@
         }
     </style>
     <style>html:not(.tv-mode) .tv-header-meta{display:none !important}</style>
-    <link rel="stylesheet" href="./css/style.css?v=19">
+    <link rel="stylesheet" href="./css/style.css?v=20">
     <link rel="stylesheet" href="./css/presets.css?v=9">
     <link rel="stylesheet" href="./css/batch.css?v=4">
     <link rel="stylesheet" href="./css/subsource.css?v=12">
@@ -144,14 +144,18 @@
     </div>
 </div>
 
-<!-- BACKGROUND VIDEO -->
+<!-- BACKGROUND VIDEO
+     Hidden until its first frame is really playing, so Android never shows its
+     default black "video" icon. The transparent poster replaces that icon. Weak devices skip the video. -->
 <video
     id="backgroundVideo"
     class="background-video"
     muted
     loop
     playsinline
+    disablepictureinpicture
     preload="none"
+    poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 >
     <source src="./assets/background.mp4" type="video/mp4">
 </video>
@@ -159,12 +163,36 @@
     (function () {
         var v = document.getElementById("backgroundVideo");
         if (!v) return;
-        if (document.documentElement.classList.contains("tv-mode")) {
+        var weak = false;
+        try {
+            weak = (navigator.deviceMemory && navigator.deviceMemory <= 2) ||
+                   (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) ||
+                   (navigator.connection && navigator.connection.saveData) ||
+                   (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+        } catch (e) {}
+        if (document.documentElement.classList.contains("tv-mode") || weak) {
             v.remove();
-        } else {
+            return;
+        }
+        var shown = false;
+        function show() {
+            if (shown) return;
+            shown = true;
+            v.classList.add("ready");
+        }
+        v.addEventListener("playing", show);
+        v.addEventListener("timeupdate", function () { if (v.currentTime > 0) show(); });
+        // Save battery and CPU when the page is not on screen
+        document.addEventListener("visibilitychange", function () {
+            if (document.hidden) v.pause(); else v.play().catch(function () {});
+        });
+        // Start after the page itself has drawn, so the first screen appears faster
+        function start() {
             v.setAttribute("preload", "auto");
             v.play().catch(function () {});
         }
+        if (document.readyState === "complete") setTimeout(start, 150);
+        else window.addEventListener("load", function () { setTimeout(start, 150); });
     })();
 </script>
 
