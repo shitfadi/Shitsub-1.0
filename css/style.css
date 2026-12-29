@@ -14,7 +14,10 @@
     pointer-events: none;
     background: #070b09;
     transform: scale(1.02);
+    opacity: 0;
+    transition: opacity 0.7s ease;
 }
+.background-video.ready { opacity: 1; }
 
 .video-overlay {
     position: fixed;
