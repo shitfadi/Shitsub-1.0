@@ -149,7 +149,7 @@
 
     function build() {
         if (card) return;
-        const anchor = document.getElementById("customPromptCard") || document.getElementById("geminiApiCard");
+        const anchor = document.getElementById("batchCard") || document.getElementById("customPromptCard") || document.getElementById("geminiApiCard");
         if (!anchor) return;
         card = document.createElement("section");
         card.id = "historyCard";
@@ -174,18 +174,21 @@
         if (!card) return;
         const list = load();
         const pubs = published();
+        const batchN = window.ShitSubBatchHistory && ShitSubBatchHistory.count ? ShitSubBatchHistory.count() : 0;
         let html = `
             <button type="button" class="history-head" data-act="toggle" aria-expanded="${openState}">
                 <span class="history-icon">${CLOCK}</span>
                 <span class="history-title">History</span>
-                <span class="history-count">${list.length}</span>
+                <span class="history-count">${list.length + batchN}</span>
                 <span class="history-chev${openState ? " open" : ""}" aria-hidden="true">›</span>
             </button>`;
         if (openState) {
             html += `<div class="history-body">`;
             html += `<p class="history-hint">Your translations are kept here for ${DAYS} days.</p>`;
             if (note) html += `<div class="history-note${noteBad ? " bad" : ""}">${esc(note)}</div>`;
-            if (!list.length) {
+            html += `<div id="batchHistoryMount" class="history-batches"></div>`;
+            if (batchN && list.length) html += `<div class="history-group-label">Single files</div>`;
+            if (!list.length && !batchN) {
                 html += `<div class="history-empty">Nothing yet. Files you translate will appear here.</div>`;
             }
             for (const e of list) {
@@ -214,9 +217,11 @@
             html += `</div>`;
         }
         card.innerHTML = html;
+        const bm = document.getElementById("batchHistoryMount");
+        if (bm && window.ShitSubBatchHistory && ShitSubBatchHistory.mount) ShitSubBatchHistory.mount(bm);
     }
 
-    const api = { currentId: "", add, markPublished, refresh: render };
+    const api = { currentId: "", add, markPublished, refresh: render, openCard: () => { openState = true; render(); } };
     window.ShitSubHistory = api;
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build);

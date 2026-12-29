@@ -17,21 +17,32 @@ const SubSource = (() => {
         if (typeof window === "undefined" || !window.turnstile) {
             return "";
         }
-        try {
-            const existing = window.turnstile.getResponse("#cfTurnstileBox");
-            if (existing) {
-                return existing;
-            }
-            return await new Promise((resolve) => {
-                window.turnstile.execute("#cfTurnstileBox", {
-                    callback: (token) => resolve(token || ""),
-                    "error-callback": () => resolve(""),
-                    "expired-callback": () => resolve("")
+        const tryOnce = async () => {
+            try {
+                const existing = window.turnstile.getResponse("#cfTurnstileBox");
+                if (existing) {
+                    return existing;
+                }
+                return await new Promise((resolve) => {
+                    const timer = setTimeout(() => resolve(""), 15000);
+                    const done = (t) => { clearTimeout(timer); resolve(t || ""); };
+                    window.turnstile.execute("#cfTurnstileBox", {
+                        callback: done,
+                        "error-callback": () => done(""),
+                        "expired-callback": () => done("")
+                    });
                 });
-            });
-        } catch {
-            return "";
+            } catch {
+                return "";
+            }
+        };
+        // Right after a reset the check can come back empty; give it a moment and ask once more
+        let token = await tryOnce();
+        if (!token) {
+            await new Promise((r) => setTimeout(r, 1200));
+            token = await tryOnce();
         }
+        return token;
     }
 
     function resetTurnstileToken() {

@@ -32,6 +32,7 @@
         const tabSearch = document.getElementById("tvTabSearch");
         const tabManual = document.getElementById("tvTabManual");
         const pillPrompt = document.getElementById("tvPillPrompt");
+        const pillHistory = document.getElementById("tvPillHistory");
         const pillApi = document.getElementById("tvPillApi");
         const pillMenu = document.getElementById("tvPillMenu");
 
@@ -76,7 +77,7 @@
         const resultCard = document.getElementById("resultCard");
         const downloadBtn = document.getElementById("downloadBtn");
 
-        const navButtons = [tabSearch, tabManual, pillPrompt, pillApi, pillMenu].filter(Boolean);
+        const navButtons = [tabSearch, tabManual, pillHistory, pillPrompt, pillApi, pillMenu].filter(Boolean);
         const styleButtons = Array.from(document.querySelectorAll(".tv-style-chip"));
 
         let currentView = "";
@@ -946,6 +947,7 @@
                 if (el.getAttribute("tabindex") === "-1") continue;
                 if (el.getAttribute("aria-hidden") === "true") continue;
                 if (el.closest("[hidden]")) continue;
+                if (el.classList.contains("history-head")) continue;
                 if (!menuOpen && el.closest(HIDDEN_MOBILE_ANCESTORS)) continue;
                 const parentSub = el.parentElement && el.parentElement.closest(".subsource-sub-card");
                 if (parentSub) continue;
@@ -1228,6 +1230,8 @@
                         safeFocus(activeStyleBtn);
                     } else if (currentView === "api") {
                         safeFocus(isVisible(editApiBtnTv) ? editApiBtnTv : (isVisible(apiInputTv) ? apiInputTv : closeApiBtn));
+                    } else if (currentView === "history") {
+                        spatialNavigate("down");
                     }
                     return;
                 }
@@ -1567,7 +1571,8 @@
                 "tv-view-search",
                 "tv-view-manual",
                 "tv-view-prompt",
-                "tv-view-api"
+                "tv-view-api",
+                "tv-view-history"
             );
             appRoot.classList.add("tv-view-" + view);
 
@@ -1576,7 +1581,7 @@
             if (promptDrawer) promptDrawer.hidden = view !== "prompt";
             if (apiDrawer) apiDrawer.hidden = view !== "api";
 
-            [tabSearch, tabManual, pillPrompt, pillApi].forEach((el) => {
+            [tabSearch, tabManual, pillHistory, pillPrompt, pillApi].forEach((el) => {
                 if (el) el.classList.remove("active");
             });
 
@@ -1586,6 +1591,10 @@
             } else if (view === "manual") {
                 if (typeof switchSourceMode === "function") switchSourceMode("manual");
                 if (tabManual) tabManual.classList.add("active");
+            } else if (view === "history") {
+                if (pillHistory) pillHistory.classList.add("active");
+                pushOverlayHistory();
+                if (window.ShitSubHistory && ShitSubHistory.openCard) ShitSubHistory.openCard();
             } else if (view === "prompt") {
                 if (pillPrompt) pillPrompt.classList.add("active");
                 pushOverlayHistory();
@@ -1630,6 +1639,16 @@
             setActiveView("manual");
             safeFocus(tabManual);
         });
+
+        if (pillHistory) {
+            pillHistory.addEventListener("click", () => {
+                setActiveView(currentView === "history" ? "search" : "history");
+                if (currentView === "history") {
+                    // history is rebuilt on open; focus stays on the tab so the remote can go Down into the list
+                    safeFocus(pillHistory);
+                }
+            });
+        }
 
         if (pillPrompt) {
             pillPrompt.addEventListener("click", () => {
@@ -1712,7 +1731,7 @@
         window.addEventListener("popstate", () => {
             overlayHistoryPushed = false;
             if (closeSideMenuSafely()) return;
-            if (currentView === "prompt" || currentView === "api") {
+            if (currentView === "prompt" || currentView === "api" || currentView === "history") {
                 setActiveView("search");
                 safeFocus(tabSearch);
                 return;
@@ -1735,7 +1754,7 @@
                 e.stopPropagation();
                 return;
             }
-            if (currentView === "prompt" || currentView === "api") {
+            if (currentView === "prompt" || currentView === "api" || currentView === "history") {
                 setActiveView("search");
                 safeFocus(tabSearch);
                 e.preventDefault();

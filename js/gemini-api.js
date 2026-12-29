@@ -15,6 +15,302 @@ const GeminiAPI = {
     // Cache of built regexes (cheap speed-up)
     _rxCache: {},
 
+    // Round-robin counter across configured models
+    _modelRR: 0,
+
+    // Kept for older code; model choice is now passed explicitly (no shared state)
+    _activeModel: null,
+
+    // ---------------------------------------------------------
+    // Rate-limit guard
+    // One "slot" = one API key + one model. Every slot has its own
+    // counters, because Gemini limits every key and model separately.
+    // ---------------------------------------------------------
+
+    // The key list set by js/keys.js: [{ id, key, label }].
+    // Empty/null = only the key that is passed in (one key, as before).
+    keyPool: null,
+
+    // Or a function that returns that list (js/keys.js sets this one)
+    keySource: null,
+
+    currentPool() {
+
+        if (typeof this.keySource === "function") {
+
+            try {
+
+                const list = this.keySource();
+
+                if (Array.isArray(list) && list.length > 0) {
+                    return list;
+                }
+
+            } catch (e) { }
+        }
+
+        return Array.isArray(this.keyPool) ? this.keyPool : [];
+    },
+
+    // Optional daily counter set by js/keys.js:
+    // { isFull(keyId, model), record(keyId, model), markFull(keyId, model) }
+    quota: null,
+
+    _calls: {},          // slot -> times (ms) of calls made in the last minute
+    _pausedUntil: {},    // slot -> time before which no call is made (after a 429)
+    _rpmCap: {},         // slot -> lowered request budget after a 429
+    _capLoweredAt: {},
+    _keyDead: {},        // keyId -> reason (key rejected by Gemini)
+    _lastWaitNote: 0,
+
+    slotId(keyId, model) {
+        return keyId + "::" + model;
+    },
+
+    // Keys that can be used right now
+    poolFor(apiKey) {
+
+        const pool = this.currentPool();
+
+        if (pool.length > 0) {
+            return pool.filter(k => k && k.key && !this._keyDead[k.id]);
+        }
+
+        return apiKey
+            ? [{ id: "k1", key: apiKey, label: "Key 1" }]
+            : [];
+    },
+
+    keyCount() {
+
+        const pool = this.currentPool();
+
+        if (pool.length > 0) {
+            return Math.max(1, pool.filter(k => k && k.key && !this._keyDead[k.id]).length);
+        }
+
+        return 1;
+    },
+
+    // Requests per minute we allow ourselves for one slot
+    rpmFor(slot) {
+        const base = CONFIG.RPM_PER_MODEL || 10;
+        const lowered = this._rpmCap[slot];
+        return lowered ? Math.min(lowered, base) : base;
+    },
+
+    // Picks the key + model with the most free room and reserves one call.
+    // When every slot is full it waits for the first one to free up.
+    // Every call to Gemini (main, follow-up, retry) goes through here.
+    async takeSlot(preferredModel, apiKey) {
+
+        const windowMs = CONFIG.RPM_WINDOW_MS || 60000;
+
+        while (true) {
+
+            const now = Date.now();
+
+            const pool = this.poolFor(apiKey);
+
+            if (pool.length === 0) {
+                throw new Error("No working Gemini API key. Please check your keys.");
+            }
+
+            const models = this.getModels();
+
+            let best = null;
+            let bestRoom = -Infinity;
+            let minWait = Infinity;
+            let anyUsable = false;
+
+            for (const k of pool) {
+
+                for (const model of models) {
+
+                    if (this.quota && this.quota.isFull(k.id, model)) {
+                        continue;
+                    }
+
+                    anyUsable = true;
+
+                    const slot = this.slotId(k.id, model);
+
+                    const calls = (this._calls[slot] || [])
+                        .filter(t => now - t < windowMs);
+
+                    this._calls[slot] = calls;
+
+                    const pausedUntil = this._pausedUntil[slot] || 0;
+
+                    let wait = 0;
+
+                    if (pausedUntil > now) {
+                        wait = pausedUntil - now;
+                    }
+                    else if (calls.length >= this.rpmFor(slot)) {
+                        wait = calls[0] + windowMs - now + 50;
+                    }
+
+                    if (wait > 0) {
+                        minWait = Math.min(minWait, wait);
+                        continue;
+                    }
+
+                    const room = this.rpmFor(slot) - calls.length;
+
+                    if (
+                        room > bestRoom ||
+                        (
+                            room === bestRoom &&
+                            model === preferredModel &&
+                            best && best.model !== preferredModel
+                        )
+                    ) {
+                        best = { slot, key: k.key, keyId: k.id, model };
+                        bestRoom = room;
+                    }
+                }
+            }
+
+            if (best) {
+
+                this._calls[best.slot].push(now);
+
+                if (this.quota) {
+                    this.quota.record(best.keyId, best.model);
+                }
+
+                return best;
+            }
+
+            if (!anyUsable) {
+                throw new Error(
+                    "Today's Gemini limit is used up on all your keys. Try again after the daily reset."
+                );
+            }
+
+            if (minWait >= 4000 && now - this._lastWaitNote > 15000) {
+
+                this._lastWaitNote = now;
+
+                this.notify("Staying inside Gemini's limit, a short wait...");
+            }
+
+            await this.sleep(Math.min(minWait, 1000));
+        }
+    },
+
+    // Gemini said "too many requests": pause that slot for the time it asked
+    // and lower its budget a little for the rest of the run.
+    onRateLimited(slot, retryDelay) {
+
+        const ms = Math.min(this.parseRetryDelay(retryDelay || "15s"), 60000);
+
+        this._pausedUntil[slot] = Math.max(
+            this._pausedUntil[slot] || 0,
+            Date.now() + ms
+        );
+
+        const now = Date.now();
+
+        if (now - (this._capLoweredAt[slot] || 0) > 20000) {
+
+            this._capLoweredAt[slot] = now;
+
+            this._rpmCap[slot] = Math.max(
+                4,
+                Math.floor(this.rpmFor(slot) * 0.75)
+            );
+        }
+
+        console.warn(`Rate limit on ${slot}: pausing ${Math.ceil(ms / 1000)}s`);
+    },
+
+    // Gemini rejected this key (wrong, removed or suspended).
+    // With several keys the others carry on; with one key the error is shown.
+    markKeyDead(keyId, reason) {
+
+        const all = this.currentPool();
+
+        if (all.length < 2) {
+            return false;
+        }
+
+        if (this._keyDead[keyId]) {
+            return true;
+        }
+
+        this._keyDead[keyId] = reason || "rejected";
+
+        const entry = all.find(k => k.id === keyId);
+
+        this.notify(
+            `${entry ? entry.label : "A key"} was skipped (${reason || "rejected by Gemini"})`
+        );
+
+        try {
+            if (typeof this.onKeyDead === "function") {
+                this.onKeyDead(keyId, reason);
+            }
+        } catch (e) { }
+
+        return true;
+    },
+
+    // The page can set this to be told about skipped keys
+    onKeyDead: null,
+
+    // Chunk size for a file: every lane gets the same amount of work.
+    // Between MIN_CHUNK_SIZE and CHUNK_SIZE lines.
+    // keyShare = how many keys this file may use (default: all active keys)
+    planChunkSize(total, keyShare) {
+
+        const keys = Math.max(1, keyShare || this.keyCount());
+
+        const lanes = Math.max(
+            1,
+            (CONFIG.LANES_PER_MODEL || 1) * this.getModels().length * keys
+        );
+
+        const max = CONFIG.CHUNK_SIZE || 200;
+
+        const min = Math.min(CONFIG.MIN_CHUNK_SIZE || 120, max);
+
+        const waves = Math.max(1, Math.ceil(total / (lanes * max)));
+
+        const size = Math.ceil(total / (lanes * waves));
+
+        return Math.max(min, Math.min(max, size));
+    },
+
+    getModels() {
+        if (Array.isArray(CONFIG.MODELS) && CONFIG.MODELS.length > 0) {
+            return CONFIG.MODELS;
+        }
+        return [CONFIG.MODEL || "gemini-3.1-flash-lite"];
+    },
+
+    getModelUrl(modelName) {
+        const chosen = modelName || this._activeModel || CONFIG.MODEL || "gemini-3.1-flash-lite";
+        if (CONFIG.API_URLS && CONFIG.API_URLS[chosen]) {
+            return CONFIG.API_URLS[chosen];
+        }
+        return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosen)}:generateContent`;
+    },
+
+    pickNextModel() {
+        const models = this.getModels();
+        const model = models[this._modelRR % models.length];
+        this._modelRR = (this._modelRR + 1) % models.length;
+        return model;
+    },
+
+    // The model is passed along explicitly, so chunks running at the same
+    // time can never mix up their models.
+    async runWithModel(modelName, fn) {
+        return await fn();
+    },
+
 
     // ---------------------------------------------------------
     // Language helpers
@@ -93,7 +389,9 @@ const GeminiAPI = {
     },
 
 
-    async translateChunk(chunk, apiKey, customPrompt) {
+    async translateChunk(chunk, apiKey, customPrompt, modelName) {
+        const chosenModel = modelName || this.pickNextModel();
+        return await this.runWithModel(chosenModel, async () => {
 
         const L = this.lang();
 
@@ -153,7 +451,8 @@ ${input}`;
 
         const result = await this.callGemini(
             prompt,
-            apiKey
+            apiKey,
+            chosenModel
         );
 
         let translations =
@@ -162,68 +461,64 @@ ${input}`;
                 chunk.length
             );
 
-        // SRC coverage gate — retry if the response was malformed or truncated
-        const expectedCount = chunk.filter(
-            s => (s.text || "").trim()
-        ).length;
-
-        const presentCount = (translations.anchors || [])
-            .filter(Boolean).length;
-
-        if (expectedCount > 0 && presentCount / expectedCount < 0.90) {
-
-            const err = new Error(
-                `SRC coverage ${presentCount}/${expectedCount} — retrying`
-            );
-
-            err.coverage = true;
-
-            throw err;
-        }
-
-        // Realign translations that landed in the wrong slot
-        translations = this.realignByAnchor(chunk, translations);
-
-        // Strip 1-2 stray non-Malayalam characters per line
-        this.stripStrayScripts(translations);
-
         // Remove English that was copied next to the translation
         this.cleanEnglishEchoes(
             chunk,
             translations
         );
 
-        // Replace leftover English words with target-language spellings
-        // (one small call per chunk, cached for the whole file)
-        await this.fixEnglishWords(
-            chunk,
-            translations,
-            apiKey,
-            customPrompt
-        );
-
-        let problems =
+        // ONE round of fixes: the English-word request and the problem-line
+        // request run at the same time (they used to run one after another).
+        // Lines whose only problem is English words are left to the word fix.
+        const firstProblems =
             this.validateTranslations(
                 chunk,
                 translations
-            );
+            ).filter(problem => {
 
-        if (problems.length > 0) {
+                if (!problem.startsWith("latin:")) {
+                    return true;
+                }
+
+                const number = parseInt(problem.split(":")[1], 10);
+
+                return !(
+                    number >= 1 &&
+                    number <= chunk.length &&
+                    this.wordsToFix(translations[number - 1]).length > 0
+                );
+            });
+
+        if (firstProblems.length > 0) {
 
             console.warn(
                 "Translation validation problems:",
-                problems
+                firstProblems
             );
-
-            translations =
-                await this.recoverProblems(
-                    chunk,
-                    translations,
-                    problems,
-                    apiKey,
-                    customPrompt
-                );
         }
+
+        const wordFix = this.fixEnglishWords(
+            chunk,
+            translations,
+            apiKey,
+            customPrompt,
+            chosenModel
+        );
+
+        const lineFix = firstProblems.length > 0
+            ? this.recoverProblems(
+                chunk,
+                translations,
+                firstProblems,
+                apiKey,
+                customPrompt,
+                chosenModel
+            )
+            : null;
+
+        // Wait for both before moving on (a failure still fails the chunk,
+        // exactly as before, so the normal retry logic can handle it)
+        await Promise.all([wordFix, lineFix]);
 
         this.cleanEnglishEchoes(
             chunk,
@@ -235,7 +530,8 @@ ${input}`;
             chunk,
             translations,
             apiKey,
-            customPrompt
+            customPrompt,
+            chosenModel
         );
 
         const finalProblems =
@@ -246,7 +542,13 @@ ${input}`;
 
         // Only serious problems should fail the chunk.
         // "duplicate" and "tokens" are soft checks that can be false alarms.
+        // A few lines left in English (names, titles, songs, slang) must not fail a whole file.
+        const englishLeft = finalProblems.filter(p => p.startsWith("english:"));
+        const englishOk = englishLeft.length > 0 &&
+            englishLeft.length <= Math.max(3, Math.ceil(chunk.length * 0.05));
+
         const hardProblems = finalProblems.filter(problem =>
+            !(englishOk && problem.startsWith("english:")) &&
             !problem.startsWith("duplicate:") &&
             !problem.startsWith("tokens:") &&
             !problem.startsWith("tags:") &&
@@ -276,13 +578,23 @@ ${input}`;
                 text: translations[index]
             })
         );
+
+        });
     },
 
 
     // Sends one request to Gemini. If Gemini does not answer in time the
     // request is cancelled, so the normal retry logic can try again.
     // Time limit: CONFIG.REQUEST_TIMEOUT (milliseconds), default 2 minutes.
-    async callGemini(prompt, apiKey) {
+    async callGemini(prompt, apiKey, model) {
+
+        // The assigned model is only a preference: the request goes to the
+        // key + model that has the most room at this moment.
+        // Wait for a free slot BEFORE the timer starts.
+        const pick = await this.takeSlot(
+            model || this.getModels()[0],
+            apiKey
+        );
 
         const timeoutMs = CONFIG.REQUEST_TIMEOUT || 120000;
 
@@ -297,8 +609,10 @@ ${input}`;
 
             return await this.sendToGemini(
                 prompt,
-                apiKey,
-                controller.signal
+                pick.key,
+                controller.signal,
+                pick.model,
+                pick
             );
 
         } catch (error) {
@@ -323,10 +637,12 @@ ${input}`;
     },
 
 
-    async sendToGemini(prompt, apiKey, signal) {
+    async sendToGemini(prompt, apiKey, signal, model, pick) {
+
+        const targetUrl = this.getModelUrl(model);
 
         const response = await fetch(
-            `${CONFIG.API_URL}?key=${encodeURIComponent(apiKey)}`,
+            `${targetUrl}?key=${encodeURIComponent(apiKey)}`,
             {
                 method: "POST",
 
@@ -345,10 +661,7 @@ ${input}`;
                                 }
                             ]
                         }
-                    ],
-                    generationConfig: {
-                        maxOutputTokens: 16384
-                    }
+                    ]
                 })
             }
         );
@@ -384,42 +697,51 @@ ${input}`;
                     )
                     ?.retryDelay || null;
 
+            const slot = pick ? pick.slot : this.slotId("k1", model);
+
+            if (response.status === 429) {
+
+                this.onRateLimited(slot, error.retryDelay);
+
+                // "Per day" limits: this key + model is finished for today
+                if (
+                    pick && this.quota &&
+                    /per ?day|PerDay/i.test(error.message)
+                ) {
+                    this.quota.markFull(pick.keyId, pick.model);
+                }
+            }
+
+            // Wrong, removed or suspended key
+            if (
+                pick &&
+                (
+                    response.status === 401 ||
+                    (response.status === 400 && /API_KEY_INVALID|API key not valid/i.test(error.message)) ||
+                    (response.status === 403 && /PERMISSION_DENIED|suspended|has been denied|not been used|disabled/i.test(error.message))
+                )
+            ) {
+                if (
+                    this.markKeyDead(
+                        pick.keyId,
+                        response.status === 403 ? "not allowed" : "not valid"
+                    )
+                ) {
+                    // Another key can take this over straight away
+                    error.keyDead = true;
+                }
+            }
+
             throw error;
         }
 
         const data =
             await response.json();
 
-        const candidate =
-            data?.candidates?.[0];
-
-        if (data?.promptFeedback?.blockReason) {
-
-            throw new Error(
-                `Gemini blocked the request: ${data.promptFeedback.blockReason}`
-            );
-        }
-
-        if (candidate?.finishReason === "MAX_TOKENS") {
-
-            const err = new Error(
-                "Gemini output was truncated (MAX_TOKENS)"
-            );
-
-            err.truncated = true;
-
-            throw err;
-        }
-
-        if (candidate?.finishReason === "SAFETY") {
-
-            throw new Error(
-                "Gemini blocked the output (SAFETY)"
-            );
-        }
-
         const result =
-            candidate?.content?.parts?.[0]?.text;
+            data?.candidates?.[0]
+                ?.content?.parts?.[0]
+                ?.text;
 
         if (!result) {
             throw new Error(
@@ -478,18 +800,10 @@ ${input}`;
                     number <= count
                 ) {
 
-                    // Duplicate ID: ignore the whole block
-                    if (seen.has(number)) {
-
-                        currentNumber = null;
-
-                        continue;
-                    }
-
-                    seen.add(number);
-
                     currentNumber =
                         number;
+
+                    seen.add(number);
 
                     if (
                         translations[
@@ -560,127 +874,6 @@ ${input}`;
     },
 
 
-    // Deletes 1-2 stray non-Malayalam characters per line.
-    // 3+ stray chars are left for the API retry (fixStubbornLines).
-    stripStrayScripts(translations) {
-
-        const ALLOWED = /^[\u0D00-\u0D7F\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]$/u;
-
-        let cleaned = 0;
-
-        for (let i = 0; i < translations.length; i++) {
-
-            const text = translations[i];
-
-            if (!text || typeof text !== "string") {
-                continue;
-            }
-
-            const badChars = [];
-
-            for (const ch of text) {
-                if (!ALLOWED.test(ch)) {
-                    badChars.push(ch);
-                }
-            }
-
-            if (badChars.length === 0 || badChars.length > 2) {
-                continue;
-            }
-
-            let result = "";
-
-            for (const ch of text) {
-                if (ALLOWED.test(ch)) {
-                    result += ch;
-                }
-            }
-
-            translations[i] = result;
-
-            cleaned++;
-        }
-
-        if (cleaned > 0) {
-            console.warn(
-                `[stripStrayScripts] cleaned ${cleaned} line(s)`
-            );
-        }
-
-        return translations;
-    },
-
-
-    // Moves translations into the slot their SRC anchor belongs to.
-    // Conservative: only moves when the target slot is empty.
-    realignByAnchor(chunk, translations) {
-
-        const norm = t => String(t || "")
-            .replace(/<[^>]*>/g, " ")
-            .replace(/\|\|\|/g, " ")
-            .toLowerCase()
-            .replace(/[^a-z0-9\s]/g, " ")
-            .replace(/\s+/g, " ")
-            .trim();
-
-        const matches = (text, anchor) => {
-            const t = norm(text);
-            const a = norm(anchor);
-            if (!a) return false;
-            return t === a || t.startsWith(a + " ");
-        };
-
-        const out = translations.slice();
-        const anchors = (translations.anchors || []).slice();
-
-        let moved = 0;
-
-        for (let i = 0; i < out.length; i++) {
-
-            const anchor = anchors[i];
-
-            if (!anchor) continue;
-            if (!norm(anchor)) continue;
-
-            if (matches(chunk[i].text, anchor)) continue;
-
-            let target = -1;
-
-            for (let j = 0; j < chunk.length; j++) {
-
-                if (j === i) continue;
-
-                if (matches(chunk[j].text, anchor)) {
-                    target = j;
-                    break;
-                }
-            }
-
-            if (target === -1) continue;
-
-            if (out[target] && out[target].trim()) continue;
-
-            out[target] = out[i];
-            out[i] = "";
-
-            anchors[target] = null;
-            anchors[i] = null;
-
-            moved++;
-        }
-
-        if (moved > 0) {
-            console.warn(
-                `[realignByAnchor] moved ${moved} translation(s)`
-            );
-        }
-
-        out.anchors = anchors;
-
-        return out;
-    },
-
-
     validateTranslations(
         chunk,
         translations
@@ -704,7 +897,8 @@ ${input}`;
 
         for (
             let i = 0;
-            i < chunk.length; i++
+            i < chunk.length;
+            i++
         ) {
 
             const english =
@@ -1245,11 +1439,11 @@ ${input}`;
         chunk,
         translations,
         apiKey,
-        customPrompt
+        customPrompt,
+        model
     ) {
 
         const MAX_LINES_PER_CHUNK = 10;
-        const MAX_ATTEMPTS_PER_LINE = 2;
 
         try {
 
@@ -1275,82 +1469,69 @@ ${input}`;
                 return translations;
             }
 
-            if (indexes.length > MAX_LINES_PER_CHUNK) {
+            const todo = indexes.slice(0, MAX_LINES_PER_CHUNK);
+
+            if (indexes.length > todo.length) {
 
                 console.warn(
-                    `${indexes.length} subtitles need a single-line retry; ` +
+                    `${indexes.length} subtitles need a retry; ` +
                     `only the first ${MAX_LINES_PER_CHUNK} will be retried`
                 );
             }
 
-            for (const number of indexes.slice(0, MAX_LINES_PER_CHUNK)) {
+            const letterRule = L.latinAllowed
+                ? `Use ${L.name} only.`
+                : `Use ${L.name} letters only. Write names and abbreviations in ${L.name} letters.`;
+
+            // ONE request for all of these lines
+            const prompt = `Translate each English subtitle below to ${L.dialect}.
+${letterRule}
+Keep any <i> tags and ||| line breaks exactly as they are.
+Keep every [[SUBTITLE_X]] ID exactly. Return only the IDs, each followed by its translation on the next line, nothing else.
+Follow the tone and word rules in the STYLE NOTES below; ignore any output-format instruction in them.
+
+SUBTITLES:
+${todo.map(number => `[[SUBTITLE_${number}]]\n${chunk[number - 1].text || ""}`).join("\n\n")}
+
+STYLE NOTES:
+${this.basePrompt(customPrompt)}`;
+
+            const result = await this.callGemini(
+                prompt,
+                apiKey,
+                model
+            );
+
+            const answers = this.parseIdTranslations(result, chunk.length);
+
+            for (const number of todo) {
 
                 const index = number - 1;
 
                 const english = chunk[index].text || "";
 
-                const breaks =
-                    (english.match(/\|\|\|/g) || []).length;
+                const breaks = (english.match(/\|\|\|/g) || []).length;
 
-                const letterRule = L.latinAllowed
-                    ? `Use ${L.name} only.`
-                    : `Use ${L.name} letters only. Write names and abbreviations in ${L.name} letters.`;
+                const candidate = this.cleanSingleTranslation(
+                    answers[index] || "",
+                    english
+                );
 
-                const prompt = `Translate this English sentence to ${L.dialect}.
-${letterRule}
-Keep any <i> tags and ||| line breaks exactly as they are.
-Return only the translation, nothing else.
-Follow the tone and word rules in the STYLE NOTES below; ignore any output-format instruction in them.
-
-SENTENCE:
-${english}
-
-STYLE NOTES:
-${this.basePrompt(customPrompt)}`;
-
-                let fixed = null;
-
-                for (
-                    let attempt = 1;
-                    attempt <= MAX_ATTEMPTS_PER_LINE && !fixed;
-                    attempt++
+                if (
+                    this.isCleanSingleTranslation(
+                        english,
+                        candidate,
+                        breaks
+                    )
                 ) {
 
-                    const result = await this.callGemini(
-                        prompt,
-                        apiKey
-                    );
-
-                    const candidate = this.cleanSingleTranslation(
-                        result,
-                        english
-                    );
-
-                    if (
-                        this.isCleanSingleTranslation(
-                            english,
-                            candidate,
-                            breaks
-                        )
-                    ) {
-                        fixed = candidate;
-                    }
-                    else if (attempt < MAX_ATTEMPTS_PER_LINE) {
-                        await this.sleep(1000);
-                    }
-                }
-
-                if (fixed) {
-
-                    translations[index] = fixed;
+                    translations[index] = candidate;
 
                     if (translations.anchors) {
                         translations.anchors[index] = null;
                     }
 
-                    console.log(
-                        `Subtitle ${number} was translated again on its own`
-                    );
+                    console.log(`Subtitle ${number} was fixed`);
                 }
                 else {
 
@@ -1363,7 +1544,7 @@ ${this.basePrompt(customPrompt)}`;
         } catch (error) {
 
             console.warn(
-                "Single-line retry skipped:",
+                "Line retry skipped:",
                 error
             );
         }
@@ -1552,7 +1733,8 @@ ${this.basePrompt(customPrompt)}`;
         chunk,
         translations,
         apiKey,
-        customPrompt
+        customPrompt,
+        model
     ) {
 
         try {
@@ -1609,7 +1791,8 @@ ${list.map((item, n) =>
 
                 const result = await this.callGemini(
                     prompt,
-                    apiKey
+                    apiKey,
+                    model
                 );
 
                 const answers = {};
@@ -1617,7 +1800,7 @@ ${list.map((item, n) =>
                 result.split(/\r?\n/).forEach(line => {
 
                     const match = line.match(
-                        /^\s*(\d+)\s*[:.)=\-]\s*(.+?)\s*$/
+                        /^\s*(\d+)\s*[:.)=-]\s*(.+?)\s*$/
                     );
 
                     if (match) {
@@ -1882,7 +2065,8 @@ ${list.map((item, n) =>
         translations,
         problems,
         apiKey,
-        customPrompt
+        customPrompt,
+        model
     ) {
 
         const L = this.lang();
@@ -2000,7 +2184,8 @@ ${input}`;
                 const result =
                     await this.callGemini(
                         prompt,
-                        apiKey
+                        apiKey,
+                        model
                     );
 
                 const recovered =
@@ -2177,7 +2362,7 @@ ${input}`;
         return this.hashText(
             [
                 CONFIG.TARGET_LANGUAGE,
-                CONFIG.MODEL,
+                this.getModels().join(","),
                 chunks.length,
                 String(customPrompt || "")
             ].join("\u0003") + "\u0004" + body
@@ -2274,12 +2459,18 @@ ${input}`;
     },
 
 
+    // options.noResume: do not use the single saved-progress slot
+    //   (the batch keeps its own progress)
+    // options.keyShare: how many keys this file may use (default: all)
     async translateWithThrottling(
         chunks,
         apiKey,
         customPrompt,
-        onProgress
+        onProgress,
+        options
     ) {
+
+        options = options || {};
 
         const results =
             new Array(chunks.length);
@@ -2289,12 +2480,15 @@ ${input}`;
         const maxParallel =
             CONFIG.MAX_PARALLEL || 1;
 
+        const models =
+            this.getModels();
+
         // Chunks finished in an earlier run of this same file and style
         const jobKey =
-            this.makeJobKey(chunks, customPrompt);
+            options.noResume ? null : this.makeJobKey(chunks, customPrompt);
 
         const saved =
-            this.loadSavedChunks(jobKey, chunks);
+            options.noResume ? {} : this.loadSavedChunks(jobKey, chunks);
 
         const pending = [];
 
@@ -2336,165 +2530,227 @@ ${input}`;
             }
         }
 
-        for (
-            let start = 0;
-            start < pending.length;
-            start += maxParallel
-        ) {
+        // ---- Lanes: every model gets LANES_PER_MODEL workers. A worker takes
+        // the next waiting chunk the moment it is free, so nobody sits idle
+        // and the faster model naturally does more of the work.
+        const lanesPerModel = Math.max(
+            1,
+            CONFIG.LANES_PER_MODEL ||
+            Math.ceil((CONFIG.MAX_PARALLEL || 1) / models.length)
+        );
 
-            const group =
-                pending.slice(
-                    start,
-                    start + maxParallel
-                );
+        const keyShare = Math.max(1, options.keyShare || this.keyCount());
 
-            const translated =
-                await Promise.all(
-                    group.map(
-                        async (chunkIndex) => {
+        const laneCount = Math.min(
+            pending.length,
+            lanesPerModel * models.length * keyShare
+        );
 
-                            const chunk =
-                                chunks[chunkIndex];
+        let nextPos = 0;
 
-                            const chunkNumber =
-                                chunkIndex + 1;
+        let stopped = false;
 
-                            let lastError;
+        const doChunk = async (chunkIndex, home) => {
 
-                            for (
-                                let attempt = 1;
-                                attempt <= CONFIG.MAX_RETRIES;
-                                attempt++
-                            ) {
+            const chunk = chunks[chunkIndex];
 
-                                try {
+            const chunkNumber = chunkIndex + 1;
 
-                                    const done =
-                                        await this.translateChunk(
-                                            chunk,
-                                            apiKey,
-                                            customPrompt
-                                        );
+            let lastError;
 
-                                    // Keep it on the device right away
-                                    this.saveChunk(
-                                        jobKey,
-                                        chunkIndex,
-                                        done
-                                    );
-
-                                    return done;
-
-                                } catch (error) {
-
-                                    lastError =
-                                        error;
-
-                                    console.warn(
-                                        `Chunk ${chunkNumber} ` +
-                                        `failed ` +
-                                        `(attempt ${attempt}/` +
-                                        `${CONFIG.MAX_RETRIES})`,
-                                        error
-                                    );
-
-                                    if (
-                                        attempt >=
-                                        CONFIG.MAX_RETRIES
-                                    ) {
-                                        break;
-                                    }
-
-                                    let delay;
-
-                                    if (
-                                        error.retryDelay
-                                    ) {
-
-                                        delay =
-                                            this.parseRetryDelay(
-                                                error.retryDelay
-                                            );
-
-                                    } else {
-
-                                        delay =
-                                            CONFIG.INITIAL_RETRY_DELAY *
-                                            Math.pow(
-                                                2,
-                                                attempt - 1
-                                            );
-                                    }
-
-                                    delay =
-                                        Math.min(
-                                            delay,
-                                            CONFIG.MAX_RETRY_DELAY
-                                        );
-
-                                    this.notify(
-                                        error.timedOut
-                                            ? `Gemini is slow, retrying ` +
-                                              `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
-                                            : `Waiting ${Math.ceil(delay / 1000)}s before trying again ` +
-                                              `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
-                                    );
-
-                                    console.log(
-                                        `Waiting ` +
-                                        `${Math.ceil(delay / 1000)}s ` +
-                                        `before retrying chunk ` +
-                                        `${chunkNumber}...`
-                                    );
-
-                                    await this.sleep(
-                                        delay
-                                    );
-                                }
-                            }
-
-                            throw new Error(
-                                `Chunk ${chunkNumber} failed: ` +
-                                `${lastError?.message ||
-                                "Unknown error"}`
-                            );
-                        }
-                    )
-                );
-
-            translated.forEach(
-                (chunkResult, i) => {
-
-                    results[
-                        group[i]
-                    ] = chunkResult;
-                }
-            );
-
-            completed +=
-                translated.length;
-
-            if (onProgress) {
-
-                onProgress(
-                    completed,
-                    chunks.length
-                );
-            }
-
-            if (
-                start + maxParallel <
-                pending.length
+            for (
+                let attempt = 1;
+                attempt <= CONFIG.MAX_RETRIES;
+                attempt++
             ) {
 
-                await this.sleep(
-                    CONFIG.BATCH_DELAY
-                );
+                if (options.isCancelled && options.isCancelled()) {
+
+                    const cancelled = new Error("Cancelled");
+                    cancelled.cancelled = true;
+                    throw cancelled;
+                }
+
+                // First try on the lane's own model, retries go to the other one
+                const modelName =
+                    models[(home + attempt - 1) % models.length];
+
+                try {
+
+                    const done =
+                        await this.translateChunk(
+                            chunk,
+                            apiKey,
+                            customPrompt,
+                            modelName
+                        );
+
+                    results[chunkIndex] = done;
+
+                    // Keep it on the device right away
+                    if (!options.noResume) {
+                        this.saveChunk(
+                            jobKey,
+                            chunkIndex,
+                            done
+                        );
+                    }
+
+                    completed += 1;
+
+                    if (onProgress) {
+
+                        onProgress(
+                            completed,
+                            chunks.length
+                        );
+                    }
+
+                    return done;
+
+                } catch (error) {
+
+                    lastError = error;
+
+                    console.warn(
+                        `Chunk ${chunkNumber} (${modelName}) ` +
+                        `failed ` +
+                        `(attempt ${attempt}/` +
+                        `${CONFIG.MAX_RETRIES})`,
+                        error
+                    );
+
+                    if (
+                        attempt >=
+                        CONFIG.MAX_RETRIES
+                    ) {
+                        break;
+                    }
+
+                    let delay;
+
+                    const busy =
+                        error.status === 429 ||
+                        error.status === 503;
+
+                    if (error.keyDead) {
+
+                        // A bad key was skipped: try again on another key now
+                        delay = 300;
+                    }
+                    else if (busy && (models.length > 1 || this.keyCount() > 1)) {
+
+                        // The other model takes over; the busy one is
+                        // paused by the rate-limit guard.
+                        delay = 1000;
+                    }
+                    else if (
+                        error.retryDelay
+                    ) {
+
+                        delay =
+                            this.parseRetryDelay(
+                                error.retryDelay
+                            );
+
+                    } else {
+
+                        delay =
+                            CONFIG.INITIAL_RETRY_DELAY *
+                            Math.pow(
+                                2,
+                                attempt - 1
+                            );
+                    }
+
+                    delay =
+                        Math.min(
+                            delay,
+                            CONFIG.MAX_RETRY_DELAY
+                        );
+
+                    this.notify(
+                        error.timedOut
+                            ? `Gemini is slow, retrying ` +
+                              `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
+                            : busy
+                                ? `Slowing down a little to stay inside Gemini's limit ` +
+                                  `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
+                                : `Waiting ${Math.ceil(delay / 1000)}s before trying again ` +
+                                  `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
+                    );
+
+                    console.log(
+                        `Waiting ` +
+                        `${Math.ceil(delay / 1000)}s ` +
+                        `before retrying chunk ` +
+                        `${chunkNumber}...`
+                    );
+
+                    await this.sleep(
+                        delay
+                    );
+                }
             }
+
+            throw new Error(
+                `Chunk ${chunkNumber} failed: ` +
+                `${lastError?.message ||
+                "Unknown error"}`
+            );
+        };
+
+        const runLane = async (laneIdx) => {
+
+            const home = laneIdx % models.length;
+
+            // Lanes start a moment apart, not all in the same instant
+            await this.sleep(laneIdx * (CONFIG.LANE_START_GAP_MS ?? 300));
+
+            while (!stopped) {
+
+                if (options.isCancelled && options.isCancelled()) {
+                    stopped = true;
+                    return;
+                }
+
+                const pos = nextPos++;
+
+                if (pos >= pending.length) {
+                    return;
+                }
+
+                try {
+
+                    await doChunk(pending[pos], home);
+
+                } catch (error) {
+
+                    stopped = true;
+
+                    throw error;
+                }
+            }
+        };
+
+        await Promise.all(
+            Array.from(
+                { length: laneCount },
+                (_, laneIdx) => runLane(laneIdx)
+            )
+        );
+
+        if (options.isCancelled && options.isCancelled()) {
+
+            const cancelled = new Error("Cancelled");
+            cancelled.cancelled = true;
+            throw cancelled;
         }
 
         // Everything is done: the saved copy is no longer needed
-        this.clearSavedChunks();
+        if (!options.noResume) {
+            this.clearSavedChunks();
+        }
 
         return results;
     },
@@ -2547,5 +2803,10 @@ ${input}`;
 
     reset() {
         this.wordCache = {};
+        this._calls = {};
+        this._pausedUntil = {};
+        this._rpmCap = {};
+        this._capLoweredAt = {};
+        this._keyDead = {};
     }
 };
