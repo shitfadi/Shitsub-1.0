@@ -7,6 +7,8 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -62,6 +64,8 @@ public class MainActivity extends Activity {
 
         // Create WebView
         webView = new WebView(this);
+        // Dark from the very first frame (no white flash while the page loads)
+        webView.setBackgroundColor(Color.parseColor("#0B0F0D"));
         setContentView(webView);
 
         // WebView settings
@@ -112,6 +116,18 @@ public class MainActivity extends Activity {
 
         // File chooser
         webView.setWebChromeClient(new WebChromeClient() {
+
+            // Android shows a grey/black "video" icon for a moment before a video's first frame.
+            // A fully transparent 1x1 picture hides it.
+            @Override
+            public Bitmap getDefaultVideoPoster() {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            }
+
+            @Override
+            public android.view.View getVideoLoadingProgressView() {
+                return new android.view.View(MainActivity.this);
+            }
 
             @Override
             public boolean onShowFileChooser(
