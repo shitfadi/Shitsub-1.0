@@ -187,6 +187,39 @@ function init() {
             });
     }
 
+    // Inside the ShitSub Android app itself: the app is already installed, so the
+    // "Download ShitSub App" item and its "Install unknown apps" note are hidden.
+    // They stay on the website in a normal browser.
+    const inAndroidApp =
+        typeof AndroidDownload !== "undefined" ||
+        /\bShitSubApp\b|;\s*wv\)/i.test(navigator.userAgent || "");
+
+    if (inAndroidApp) {
+        document
+            .querySelectorAll('.menu-item[href$="/ShitSub.apk"], .menu-note[data-for="phone"]')
+            .forEach((el) => {
+                el.style.display = "none";
+            });
+    }
+
+    // In a normal browser: once the APK has been downloaded, the "Install unknown apps"
+    // note is not needed any more, so it is removed and stays gone.
+    try {
+        const apkLink = document.querySelector('.menu-item[href$="/ShitSub.apk"]');
+        const apkNote = document.querySelector('.menu-note[data-for="phone"]');
+
+        if (apkNote && localStorage.getItem("shitsub.apkDownloaded") === "1") {
+            apkNote.remove();
+        }
+
+        if (apkLink && apkNote) {
+            apkLink.addEventListener("click", () => {
+                try { localStorage.setItem("shitsub.apkDownloaded", "1"); } catch (e) {}
+                setTimeout(() => apkNote.remove(), 600);
+            });
+        }
+    } catch (e) {}
+
     // iPhone / iPad: the Android TV app download is always shown in the menu.
     if (isIOS()) {
         const tvLink = document.querySelector('.menu-item[href$="ShitSub-TV.apk"]');
@@ -1120,6 +1153,7 @@ async function processExtractedSrtEntry(entry) {
 
 function openMenu() {
     sideMenu.classList.add("open");
+    document.documentElement.classList.add("menu-open");
     menuBackdrop.classList.add("open");
     menuBtn.classList.add("open");
     menuBtn.setAttribute("aria-expanded", "true");
@@ -1128,6 +1162,7 @@ function openMenu() {
 
 function closeMenu() {
     sideMenu.classList.remove("open");
+    document.documentElement.classList.remove("menu-open");
     menuBackdrop.classList.remove("open");
     menuBtn.classList.remove("open");
     menuBtn.setAttribute("aria-expanded", "false");
