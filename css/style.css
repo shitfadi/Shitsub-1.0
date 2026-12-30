@@ -867,7 +867,14 @@ button:focus-visible {
     transform: translateY(-7px) rotate(-45deg);
 }
 
+html.menu-open,
+html.menu-open body {
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
 .menu-backdrop {
+    touch-action: none;
     position: fixed;
     inset: 0;
     z-index: 50;
@@ -906,6 +913,13 @@ button:focus-visible {
     transition:
         transform 340ms cubic-bezier(.22, 1, .36, 1),
         visibility 0s linear 340ms;
+
+    /* the menu scrolls by itself; the page behind it stays still */
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
 }
 
 .side-menu.open {
