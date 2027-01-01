@@ -461,6 +461,46 @@ ${input}`;
                 chunk.length
             );
 
+        // Coverage gate: if the reply is truncated or malformed (too many
+        // subtitles missing) retry the chunk instead of patching it line
+        // by line. A subtitle counts as present when Gemini gave its SRC
+        // echo or a translation.
+        let expectedCount = 0;
+        let presentCount = 0;
+
+        for (let i = 0; i < chunk.length; i++) {
+
+            if (!String(chunk[i].text || "").trim()) {
+                continue;
+            }
+
+            expectedCount++;
+
+            if (
+                (translations.anchors && translations.anchors[i]) ||
+                (translations[i] && String(translations[i]).trim())
+            ) {
+                presentCount++;
+            }
+        }
+
+        if (expectedCount > 0 && presentCount / expectedCount < 0.90) {
+
+            const err = new Error(
+                `Coverage ${presentCount}/${expectedCount}, retrying`
+            );
+
+            err.coverage = true;
+
+            throw err;
+        }
+
+        // Put translations back in the slot their SRC echo belongs to
+        translations = this.realignByAnchor(chunk, translations);
+
+        // Delete 1-2 stray letters of another script (local, free)
+        this.stripStrayScripts(translations);
+
         // Remove English that was copied next to the translation
         this.cleanEnglishEchoes(
             chunk,
@@ -661,7 +701,10 @@ ${input}`;
                                 }
                             ]
                         }
-                    ]
+                    ],
+                    generationConfig: {
+                        maxOutputTokens: 16384
+                    }
                 })
             }
         );
@@ -738,9 +781,36 @@ ${input}`;
         const data =
             await response.json();
 
+        const candidate =
+            data?.candidates?.[0];
+
+        if (data?.promptFeedback?.blockReason) {
+
+            throw new Error(
+                `Gemini blocked the request: ${data.promptFeedback.blockReason}`
+            );
+        }
+
+        if (candidate?.finishReason === "MAX_TOKENS") {
+
+            const err = new Error(
+                "Gemini output was truncated (MAX_TOKENS)"
+            );
+
+            err.truncated = true;
+
+            throw err;
+        }
+
+        if (candidate?.finishReason === "SAFETY") {
+
+            throw new Error(
+                "Gemini blocked the output (SAFETY)"
+            );
+        }
+
         const result =
-            data?.candidates?.[0]
-                ?.content?.parts?.[0]
+            candidate?.content?.parts?.[0]
                 ?.text;
 
         if (!result) {
@@ -799,6 +869,14 @@ ${input}`;
                     number >= 1 &&
                     number <= count
                 ) {
+
+                    // Duplicate ID: ignore the whole block
+                    if (seen.has(number)) {
+
+                        currentNumber = null;
+
+                        continue;
+                    }
 
                     currentNumber =
                         number;
@@ -871,6 +949,136 @@ ${input}`;
             anchors;
 
         return translations;
+    },
+
+
+    // Deletes 1-2 stray letters of a wrong script (for example Tamil inside
+    // Malayalam) from a line. Lines with 3+ wrong letters are left for the
+    // normal fix requests.
+    stripStrayScripts(translations) {
+
+        const L = this.lang();
+
+        const allowed = this.rx(
+            `^[\\p{Script=${L.script}}\\p{Script=Latin}` +
+            `\\p{Script=Common}\\p{Script=Inherited}]$`,
+            "u"
+        );
+
+        let cleaned = 0;
+
+        for (let i = 0; i < translations.length; i++) {
+
+            const text = translations[i];
+
+            if (!text || typeof text !== "string") {
+                continue;
+            }
+
+            let bad = 0;
+            let kept = "";
+
+            for (const ch of text) {
+
+                if (allowed.test(ch)) {
+                    kept += ch;
+                }
+                else {
+                    bad++;
+                }
+            }
+
+            if (bad === 0 || bad > 2) {
+                continue;
+            }
+
+            // Never leave a line empty
+            if (!kept.trim()) {
+                continue;
+            }
+
+            translations[i] = kept;
+
+            cleaned++;
+        }
+
+        if (cleaned > 0) {
+            console.warn(
+                `[stripStrayScripts] cleaned ${cleaned} line(s)`
+            );
+        }
+
+        return translations;
+    },
+
+
+    // Moves a translation into the slot its SRC echo belongs to.
+    // Conservative: only moves when the target slot is empty.
+    realignByAnchor(chunk, translations) {
+
+        const norm = t => String(t || "")
+            .replace(/<[^>]*>/g, " ")
+            .replace(/\|\|\|/g, " ")
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        const matches = (text, anchor) => {
+            const t = norm(text);
+            const a = norm(anchor);
+            if (!a) return false;
+            return t === a || t.startsWith(a + " ");
+        };
+
+        const out = translations.slice();
+        const anchors = (translations.anchors || []).slice();
+
+        let moved = 0;
+
+        for (let i = 0; i < out.length; i++) {
+
+            const anchor = anchors[i];
+
+            if (!anchor) continue;
+            if (!norm(anchor)) continue;
+
+            if (matches(chunk[i].text, anchor)) continue;
+
+            let target = -1;
+
+            for (let j = 0; j < chunk.length; j++) {
+
+                if (j === i) continue;
+
+                if (matches(chunk[j].text, anchor)) {
+                    target = j;
+                    break;
+                }
+            }
+
+            if (target === -1) continue;
+
+            if (out[target] && out[target].trim()) continue;
+
+            out[target] = out[i];
+            out[i] = "";
+
+            anchors[target] = null;
+            anchors[i] = null;
+
+            moved++;
+        }
+
+        if (moved > 0) {
+            console.warn(
+                `[realignByAnchor] moved ${moved} translation(s)`
+            );
+        }
+
+        out.anchors = anchors;
+
+        return out;
     },
 
 
@@ -1444,6 +1652,7 @@ ${input}`;
     ) {
 
         const MAX_LINES_PER_CHUNK = 10;
+        const MAX_ATTEMPTS = 2;
 
         try {
 
@@ -1469,7 +1678,7 @@ ${input}`;
                 return translations;
             }
 
-            const todo = indexes.slice(0, MAX_LINES_PER_CHUNK);
+            let todo = indexes.slice(0, MAX_LINES_PER_CHUNK);
 
             if (indexes.length > todo.length) {
 
@@ -1483,8 +1692,18 @@ ${input}`;
                 ? `Use ${L.name} only.`
                 : `Use ${L.name} letters only. Write names and abbreviations in ${L.name} letters.`;
 
-            // ONE request for all of these lines
-            const prompt = `Translate each English subtitle below to ${L.dialect}.
+            // Up to 2 tries. Each try is ONE request for all lines still
+            // bad, so the second request only happens when a line is
+            // still wrong after the first (rare).
+            for (
+                let attempt = 1;
+                attempt <= MAX_ATTEMPTS && todo.length > 0;
+                attempt++
+            ) {
+
+                try {
+
+                    const prompt = `Translate each English subtitle below to ${L.dialect}.
 ${letterRule}
 Keep any <i> tags and ||| line breaks exactly as they are.
 Keep every [[SUBTITLE_X]] ID exactly. Return only the IDs, each followed by its translation on the next line, nothing else.
@@ -1496,47 +1715,63 @@ ${todo.map(number => `[[SUBTITLE_${number}]]\n${chunk[number - 1].text || ""}`).
 STYLE NOTES:
 ${this.basePrompt(customPrompt)}`;
 
-            const result = await this.callGemini(
-                prompt,
-                apiKey,
-                model
-            );
+                    const result = await this.callGemini(
+                        prompt,
+                        apiKey,
+                        model
+                    );
 
-            const answers = this.parseIdTranslations(result, chunk.length);
+                    const answers = this.parseIdTranslations(result, chunk.length);
 
-            for (const number of todo) {
+                    const stillBad = [];
 
-                const index = number - 1;
+                    for (const number of todo) {
 
-                const english = chunk[index].text || "";
+                        const index = number - 1;
 
-                const breaks = (english.match(/\|\|\|/g) || []).length;
+                        const english = chunk[index].text || "";
 
-                const candidate = this.cleanSingleTranslation(
-                    answers[index] || "",
-                    english
-                );
+                        const breaks = (english.match(/\|\|\|/g) || []).length;
 
-                if (
-                    this.isCleanSingleTranslation(
-                        english,
-                        candidate,
-                        breaks
-                    )
-                ) {
+                        const candidate = this.cleanSingleTranslation(
+                            answers[index] || "",
+                            english
+                        );
 
-                    translations[index] = candidate;
+                        if (
+                            this.isCleanSingleTranslation(
+                                english,
+                                candidate,
+                                breaks
+                            )
+                        ) {
 
-                    if (translations.anchors) {
-                        translations.anchors[index] = null;
+                            translations[index] = candidate;
+
+                            if (translations.anchors) {
+                                translations.anchors[index] = null;
+                            }
+
+                            console.log(`Subtitle ${number} was fixed`);
+                        }
+                        else {
+
+                            stillBad.push(number);
+
+                            console.warn(
+                                `Subtitle ${number} could not be fixed ` +
+                                `(try ${attempt} of ${MAX_ATTEMPTS})`
+                            );
+                        }
                     }
 
-                    console.log(`Subtitle ${number} was fixed`);
-                }
-                else {
+                    todo = stillBad;
+
+                } catch (error) {
 
                     console.warn(
-                        `Subtitle ${number} could not be fixed, kept as it is`
+                        `Line retry ${attempt} skipped:`,
+                        error
                     );
                 }
             }
@@ -2638,6 +2873,11 @@ ${input}`;
                         // A bad key was skipped: try again on another key now
                         delay = 300;
                     }
+                    else if (error.coverage || error.truncated) {
+
+                        // Not a rate-limit problem: ask again straight away
+                        delay = 500;
+                    }
                     else if (busy && (models.length > 1 || this.keyCount() > 1)) {
 
                         // The other model takes over; the busy one is
@@ -2672,6 +2912,9 @@ ${input}`;
                     this.notify(
                         error.timedOut
                             ? `Gemini is slow, retrying ` +
+                              `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
+                            : (error.coverage || error.truncated)
+                            ? `Gemini skipped some lines, asking again ` +
                               `(attempt ${attempt + 1} of ${CONFIG.MAX_RETRIES})`
                             : busy
                                 ? `Slowing down a little to stay inside Gemini's limit ` +
